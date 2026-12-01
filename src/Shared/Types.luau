@@ -37,6 +37,7 @@ export type Config = {
     sendFeatureFlagEvents: boolean?,
     sendDefaultPersonPropertiesForFlags: boolean?,
     featureFlagRequestMaxRetries: number?,
+    onFeatureFlagsLoaded: ((distinctId: string, loaded: boolean) -> ())?,
 
     -- Autocapture and error tracking.
     captureLifecycleEvents: boolean?,

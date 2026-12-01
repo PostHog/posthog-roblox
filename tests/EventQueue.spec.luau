@@ -232,4 +232,21 @@ h.test("EventQueue: clear empties the queue", function()
     h.expectEqual(queue:count(), 0)
 end)
 
+h.test("EventQueue: removeDistinctId drops only that subject's queued events", function()
+    local transport = fakeTransport({ { ok = true, statusCode = 200 } })
+    local queue = newQueue(makeConfig({ maxBatchSize = 5 }), transport, (fakeClock()))
+    for _, distinctId in { "a", "b", "a" } do
+        local queued = event(`{distinctId}-{queue:count()}`)
+        queued.distinct_id = distinctId
+        queue:enqueue(queued)
+    end
+
+    queue:removeDistinctId("a")
+    h.expectEqual(queue:count(), 1)
+
+    queue:flush()
+    h.expectEqual(#transport.calls[1].batch, 1)
+    h.expectEqual(transport.calls[1].batch[1].distinct_id, "b")
+end)
+
 return true

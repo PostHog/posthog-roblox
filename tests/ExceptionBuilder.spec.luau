@@ -94,4 +94,76 @@ h.test("ExceptionBuilder: normalize accepts strings, tables, and other values", 
     h.expectEqual((ExceptionBuilder.normalize(123)), "123")
 end)
 
+for _, case in
+    {
+        {
+            name = "US cloud",
+            host = "https://us.i.posthog.com",
+            expected = "https://us.posthog.com/project/phc_x/person/123",
+        },
+        {
+            name = "EU cloud",
+            host = "https://eu.i.posthog.com",
+            expected = "https://eu.posthog.com/project/phc_x/person/123",
+        },
+        {
+            name = "a self-hosted instance",
+            host = "https://posthog.example.com",
+            expected = "https://posthog.example.com/project/phc_x/person/123",
+        },
+    }
+do
+    h.test(`ExceptionBuilder: personUrl links to the app for {case.name}`, function()
+        h.expectEqual(ExceptionBuilder.personUrl(case.host, "phc_x", "123"), case.expected)
+    end)
+end
+
+for _, case in
+    {
+        { name = "a fragment delimiter", distinctId = "account#123", expected = "account%23123" },
+        { name = "a path delimiter", distinctId = "tenant/user", expected = "tenant%2Fuser" },
+        { name = "a query delimiter", distinctId = "a?b=c", expected = "a%3Fb%3Dc" },
+        { name = "a space", distinctId = "jane doe", expected = "jane%20doe" },
+        { name = "a non-ASCII character", distinctId = "zo\u{00EB}", expected = "zo%C3%AB" },
+        {
+            name = "only unreserved characters",
+            distinctId = "user-1_a.b~c",
+            expected = "user-1_a.b~c",
+        },
+    }
+do
+    h.test(`ExceptionBuilder: personUrl encodes a distinct id with {case.name}`, function()
+        h.expectEqual(
+            ExceptionBuilder.personUrl("https://us.i.posthog.com", "phc_x", case.distinctId),
+            `https://us.posthog.com/project/phc_x/person/{case.expected}`
+        )
+    end)
+end
+
+for _, case in
+    {
+        { lines = 49, expected = 49 },
+        { lines = 50, expected = 50 },
+        { lines = 51, expected = 50 },
+        { lines = 120, expected = 50 },
+    }
+do
+    h.test(
+        `ExceptionBuilder: a {case.lines} line traceback keeps {case.expected} frames`,
+        function()
+            local lines = {}
+            for lineNumber = 1, case.lines do
+                table.insert(lines, `ServerScriptService.Main:{lineNumber}`)
+            end
+            local frames = ExceptionBuilder.parseTraceback(table.concat(lines, "\n"))
+            h.expectEqual(#frames, case.expected)
+            h.expectEqual(
+                frames[#frames].lineno,
+                case.expected,
+                "the first frames are the ones kept"
+            )
+        end
+    )
+end
+
 return true

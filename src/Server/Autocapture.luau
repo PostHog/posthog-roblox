@@ -143,6 +143,7 @@ function Autocapture:_handleRemoving(player: Player)
     self:_disconnectIdle(player)
 
     if self._config.captureLifecycleEvents and state and state.session then
+        state.session = Session.current(state.session, self._uuid, self._now())
         local duration = math.max(0, math.floor(self._now() - state.session.startTime))
         self._capture(state, Defaults.EVENTS.PLAYER_LEFT, {
             session_duration_seconds = duration,

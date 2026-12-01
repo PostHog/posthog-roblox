@@ -1,130 +1,14 @@
 --!nonstrict
 local h = require("./helper")
-local fs = require("@lune/fs")
-local luau = require("@lune/luau")
-local serde = require("@lune/serde")
-
--- Load the actual Roblox-bound modules with service/module references supplied by
--- the fixture; no production source is rewritten. HTTP and lifecycle are mocked.
-local function loadModule(path, scriptNode, environment)
-    local env = table.clone(environment or {})
-    env.script = scriptNode
-    env.require = function(module)
-        return module
-    end
-    return luau.load(fs.readFile(path), { environment = env, debugName = path })()
-end
+local Fixture = require("./serverFixture")
+local Version = require("../src/Shared/Version")
 
 local function server(response, sendEvents, fetchFlags)
-    local delivered = {}
-    local shared = {
-        Defaults = require("../src/Shared/Defaults"),
-        Json = {
-            tryDecode = function(text)
-                return pcall(serde.decode, "json", text)
-            end,
-        },
-        Logger = require("../src/Shared/Logger"),
-        Uuid = require("../src/Shared/Uuid"),
-        RetryPolicy = require("../src/Shared/RetryPolicy"),
-        Version = require("../src/Shared/Version"),
-        Sanitize = require("../src/Shared/Sanitize"),
-        Types = {},
-    }
-    local modules = {
-        Parent = { Shared = shared },
-        FlagCache = require("../src/Server/FlagCache"),
-        PlayerState = require("../src/Server/PlayerState"),
-        EventQueue = require("../src/Server/EventQueue"),
-        Session = require("../src/Server/Session"),
-        BeforeSend = require("../src/Server/BeforeSend"),
-        Storage = { MemoryStorage = require("../src/Server/Storage/MemoryStorage") },
-        Context = {
-            new = function()
-                return {
-                    base = function()
-                        return {}
-                    end,
-                }
-            end,
-        },
-        Transport = {
-            new = function()
-                return {
-                    fetchFlags = fetchFlags or function()
-                        return { ok = true, body = response }
-                    end,
-                    sendBatch = function(_, batch)
-                        for _, event in batch.batch do
-                            table.insert(delivered, event)
-                        end
-                        return { ok = true, statusCode = 200 }
-                    end,
-                }
-            end,
-        },
-        Autocapture = {
-            new = function()
-                return { start = function() end, stop = function() end }
-            end,
-        },
-        ExceptionBuilder = {},
-        ErrorTracking = {},
-        RelayServer = {},
-    }
-    local environment = {
-        task = {
-            spawn = function(fn)
-                coroutine.wrap(fn)()
-            end,
-            wait = function()
-                coroutine.yield()
-            end,
-        },
-    }
-    modules.FeatureFlags =
-        loadModule("src/Server/FeatureFlags.luau", { Parent = modules }, environment)
-    modules.PlayerRegistry = loadModule("src/Server/PlayerRegistry.luau", { Parent = modules })
-    environment.game = {
-        GetService = function()
-            return {
-                IsServer = function()
-                    return true
-                end,
-            }
-        end,
-        BindToClose = function() end,
-    }
-    environment.Random = {
-        new = function()
-            return {
-                NextInteger = function()
-                    return 42
-                end,
-            }
-        end,
-    }
-    environment.DateTime = {
-        now = function()
-            return {
-                UnixTimestampMillis = 1700000000000,
-                ToIsoDate = function()
-                    return "2023-11-14T22:13:20Z"
-                end,
-            }
-        end,
-    }
-    local sdk = loadModule("src/Server/init.luau", modules, environment)
-    sdk:Init({
-        projectToken = "phc_test",
-        captureErrors = false,
-        captureLifecycleEvents = false,
-        allowClientEvents = false,
-        preloadFeatureFlags = false,
-        sendFeatureFlagEvents = sendEvents,
-        logLevel = "none",
+    return Fixture.server({
+        response = response,
+        fetchFlags = fetchFlags,
+        config = { sendFeatureFlagEvents = sendEvents },
     })
-    return sdk, delivered
 end
 
 for _, errorBit in { false, "absent", true } do
@@ -287,5 +171,167 @@ do
         sdk:Shutdown()
     end)
 end
+
+local function recordingServer()
+    local bodies = {}
+    local sdk = server(nil, false, function(_, body)
+        table.insert(bodies, body)
+        return { ok = true, body = { flags = {} } }
+    end)
+    return sdk, bodies
+end
+
+h.test("FeatureFlags: ResetPersonPropertiesForFlags clears overrides and reloads", function()
+    local sdk, bodies = recordingServer()
+    sdk:SetPersonPropertiesForFlags(nil, { plan = "pro" })
+    sdk:ResetPersonPropertiesForFlags(nil)
+    h.expectEqual(#bodies, 2)
+    h.expectEqual(bodies[1].person_properties.plan, "pro")
+    h.expectNil(bodies[2].person_properties.plan)
+    sdk:Shutdown()
+end)
+
+for _, case in
+    {
+        {
+            name = "one group type",
+            groupType = "company",
+            expected = { guild = { rank = 1 } },
+        },
+        { name = "every group type", groupType = nil, expected = nil },
+    }
+do
+    h.test(`FeatureFlags: ResetGroupPropertiesForFlags clears {case.name} and reloads`, function()
+        local sdk, bodies = recordingServer()
+        sdk:SetGroupPropertiesForFlags(nil, "company", { tier = "gold" }, false)
+        sdk:SetGroupPropertiesForFlags(nil, "guild", { rank = 1 }, false)
+        sdk:ResetGroupPropertiesForFlags(nil, case.groupType)
+        h.expectEqual(#bodies, 1)
+        h.expectEqual(bodies[1].group_properties, case.expected)
+        sdk:Shutdown()
+    end)
+end
+
+for _, case in
+    {
+        {
+            name = "ResetPersonPropertiesForFlags",
+            reset = function(sdk)
+                sdk:ResetPersonPropertiesForFlags(nil, false)
+            end,
+        },
+        {
+            name = "ResetGroupPropertiesForFlags",
+            reset = function(sdk)
+                sdk:ResetGroupPropertiesForFlags(nil, nil, false)
+            end,
+        },
+    }
+do
+    h.test(`FeatureFlags: {case.name} skips the reload when asked`, function()
+        local sdk, bodies = recordingServer()
+        case.reset(sdk)
+        h.expectEqual(#bodies, 0)
+        sdk:Shutdown()
+    end)
+end
+
+for _, case in
+    {
+        {
+            name = "a successful reload",
+            result = { ok = true, body = { flags = {} } },
+            loaded = true,
+        },
+        { name = "a failed reload", result = { ok = false, statusCode = 400 }, loaded = false },
+    }
+do
+    h.test(`FeatureFlags: onFeatureFlagsLoaded runs after {case.name}`, function()
+        local calls = {}
+        local sdk = Fixture.server({
+            fetchFlags = function()
+                return case.result
+            end,
+            config = {
+                onFeatureFlagsLoaded = function(distinctId, loaded)
+                    table.insert(calls, { distinctId = distinctId, loaded = loaded })
+                end,
+            },
+        })
+        h.expectEqual(sdk:ReloadFeatureFlags("user-1"), case.loaded)
+        h.expectEqual(calls, { { distinctId = "user-1", loaded = case.loaded } })
+        sdk:Shutdown()
+    end)
+end
+
+for _, case in
+    {
+        { name = "in order", order = { 1, 2 } },
+        { name = "out of order", order = { 2, 1 } },
+    }
+do
+    h.test(
+        `FeatureFlags: onFeatureFlagsLoaded runs for every reload finishing {case.name}`,
+        function()
+            local pending = {}
+            local calls = {}
+            local sdk = Fixture.server({
+                fetchFlags = function()
+                    table.insert(pending, coroutine.running())
+                    return coroutine.yield()
+                end,
+                config = {
+                    sendFeatureFlagEvents = false,
+                    onFeatureFlagsLoaded = function(distinctId, loaded)
+                        table.insert(calls, { distinctId = distinctId, loaded = loaded })
+                    end,
+                },
+            })
+            for _ = 1, 2 do
+                coroutine.wrap(function()
+                    sdk:ReloadFeatureFlags("user-1")
+                end)()
+            end
+            for _, request in case.order do
+                h.expectTrue((coroutine.resume(pending[request], {
+                    ok = true,
+                    body = { featureFlags = { checkout = `response-{request}` } },
+                })))
+            end
+            h.expectEqual(calls, {
+                { distinctId = "user-1", loaded = true },
+                { distinctId = "user-1", loaded = true },
+            })
+            h.expectEqual(sdk:GetFeatureFlag("user-1", "checkout").value, "response-2")
+            sdk:Shutdown()
+        end
+    )
+end
+
+h.test("FeatureFlags: a throwing onFeatureFlagsLoaded does not fail the reload", function()
+    local sdk = Fixture.server({
+        response = { flags = { checkout = { enabled = true } } },
+        config = {
+            sendFeatureFlagEvents = false,
+            onFeatureFlagsLoaded = function()
+                error("boom")
+            end,
+        },
+    })
+    h.expectTrue(sdk:ReloadFeatureFlags("user-1"))
+    h.expectTrue(sdk:IsFeatureEnabled("user-1", "checkout"))
+    sdk:Shutdown()
+end)
+
+h.test("FeatureFlags: flag requests send the default person properties", function()
+    local sdk, bodies = recordingServer()
+    sdk:ReloadFeatureFlags("user-1")
+    h.expectEqual(bodies[1].person_properties, {
+        ["$lib"] = Version.LibraryName,
+        ["$lib_version"] = Version.SdkVersion,
+        ["$os_name"] = "Roblox",
+    })
+    sdk:Shutdown()
+end)
 
 return true

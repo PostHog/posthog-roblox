@@ -4,8 +4,11 @@ A session models one play session. It starts when a player joins and ends when t
 event a player produces carries a `$session_id` so you can group a player's actions into the visit
 they happened in, and PostHog can compute session-based metrics.
 
-The session id is a time-ordered UUID (v7). The server itself also has a session for its lifetime,
-used by server-scoped events.
+The session id is a time-ordered UUID (v7). The server itself also has a session, used by
+server-scoped events.
+
+A session lasts at most 24 hours. Once it is older than that, the next event starts a new one. This
+applies to player sessions and to the server's session.
 
 ## What you get automatically
 

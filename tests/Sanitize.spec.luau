@@ -7,13 +7,18 @@ h.test("Sanitize: passes scalars through unchanged", function()
     h.expectEqual(out, { s = "x", n = 5, b = true, f = 1.5 })
 end)
 
-h.test("Sanitize: NaN and infinities become strings", function()
-    local zero = 0
-    local out = Sanitize.clean({ nan = zero / zero, inf = math.huge, ninf = -math.huge })
-    h.expect(type(out.nan) == "string", "nan stringified")
-    h.expect(type(out.inf) == "string", "inf stringified")
-    h.expect(type(out.ninf) == "string", "-inf stringified")
-end)
+for _, case in
+    {
+        { name = "NaN", value = 0 / 0 },
+        { name = "infinity", value = math.huge },
+        { name = "negative infinity", value = -math.huge },
+    }
+do
+    h.test(`Sanitize: drops {case.name}`, function()
+        local out = Sanitize.clean({ bad = case.value, kept = 1 })
+        h.expectEqual(out, { kept = 1 })
+    end)
+end
 
 h.test("Sanitize: drops functions", function()
     local out = Sanitize.clean({ keep = 1, fn = function() end })
