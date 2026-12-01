@@ -7,7 +7,7 @@ local Fixture = {}
 
 -- Load the actual Roblox-bound modules with service/module references supplied by
 -- the fixture; no production source is rewritten. HTTP and lifecycle are mocked.
-local function loadModule(path, scriptNode, environment)
+function Fixture.loadModule(path, scriptNode, environment)
     local env = table.clone(environment or {})
     env.script = scriptNode
     env.require = function(module)
@@ -87,8 +87,9 @@ function Fixture.server(opts)
         },
     }
     modules.FeatureFlags =
-        loadModule("src/Server/FeatureFlags.luau", { Parent = modules }, environment)
-    modules.PlayerRegistry = loadModule("src/Server/PlayerRegistry.luau", { Parent = modules })
+        Fixture.loadModule("src/Server/FeatureFlags.luau", { Parent = modules }, environment)
+    modules.PlayerRegistry =
+        Fixture.loadModule("src/Server/PlayerRegistry.luau", { Parent = modules })
     environment.game = {
         PrivateServerId = "",
         PrivateServerOwnerId = 0,
@@ -140,7 +141,7 @@ function Fixture.server(opts)
     for key, value in opts.config or {} do
         config[key] = value
     end
-    local sdk = loadModule("src/Server/init.luau", modules, environment)
+    local sdk = Fixture.loadModule("src/Server/init.luau", modules, environment)
     sdk:Init(config)
     return sdk, delivered, close
 end
