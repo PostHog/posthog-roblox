@@ -94,4 +94,28 @@ h.test("ExceptionBuilder: normalize accepts strings, tables, and other values", 
     h.expectEqual((ExceptionBuilder.normalize(123)), "123")
 end)
 
+for _, case in
+    {
+        {
+            name = "US cloud",
+            host = "https://us.i.posthog.com",
+            expected = "https://us.posthog.com/project/phc_x/person/123",
+        },
+        {
+            name = "EU cloud",
+            host = "https://eu.i.posthog.com",
+            expected = "https://eu.posthog.com/project/phc_x/person/123",
+        },
+        {
+            name = "a self-hosted instance",
+            host = "https://posthog.example.com",
+            expected = "https://posthog.example.com/project/phc_x/person/123",
+        },
+    }
+do
+    h.test(`ExceptionBuilder: personUrl links to the app for {case.name}`, function()
+        h.expectEqual(ExceptionBuilder.personUrl(case.host, "phc_x", "123"), case.expected)
+    end)
+end
+
 return true

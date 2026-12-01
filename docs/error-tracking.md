@@ -75,6 +75,7 @@ shape:
     ["$exception_level"] = "error",
     ["$exception_handled"] = false, -- true for manual CaptureException
     ["$exception_source"] = "roblox_sdk",
+    ["$exception_personURL"] = "https://us.posthog.com/project/phc_.../person/123456",
     ["$exception_list"] = {
         {
             type = "Error",
@@ -104,6 +105,9 @@ shape:
     },
 }
 ```
+
+`$exception_personURL` links to the person in PostHog. It is left out when the event creates no
+person profile, which by default means server-scoped errors.
 
 The `mechanism.type` tells you where the error came from:
 

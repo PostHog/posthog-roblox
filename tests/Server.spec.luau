@@ -31,4 +31,30 @@ h.test("Server: OptOut drops the subject's queued events", function()
     sdk:Shutdown()
 end)
 
+for _, case in
+    {
+        {
+            name = "a subject with a person profile",
+            subject = "user-1",
+            expected = "https://us.posthog.com/project/phc_test/person/user-1",
+        },
+        { name = "the server without a person profile", subject = nil, expected = nil },
+        {
+            name = "the server when every event has a person profile",
+            subject = nil,
+            personProfiles = "always",
+            expected = "https://us.posthog.com/project/phc_test/person/server",
+        },
+    }
+do
+    h.test(`Server: CaptureException person URL for {case.name}`, function()
+        local sdk, delivered = Fixture.server({ config = { personProfiles = case.personProfiles } })
+        sdk:CaptureException(case.subject, "boom")
+        sdk:Flush()
+        h.expectEqual(#delivered, 1)
+        h.expectEqual(delivered[1].properties["$exception_personURL"], case.expected)
+        sdk:Shutdown()
+    end)
+end
+
 return true

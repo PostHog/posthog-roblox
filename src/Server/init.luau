@@ -82,6 +82,11 @@ local function scheduleFlush()
     end)
 end
 
+local function skipsPersonProfile(serverScoped: boolean): boolean
+    local mode = S.config.personProfiles
+    return mode == "never" or (mode == "identified_only" and serverScoped)
+end
+
 local function buildEventProperties(playerState, provided, opts)
     opts = opts or {}
     local serverScoped = opts.serverScoped or playerState.isServer
@@ -123,8 +128,7 @@ local function buildEventProperties(playerState, provided, opts)
     -- Person profile processing. "always" never disables it; "never" always does;
     -- "identified_only" disables it only for server-scoped events (players carry a
     -- real UserId identity).
-    local mode = S.config.personProfiles
-    if mode == "never" or (mode == "identified_only" and serverScoped) then
+    if skipsPersonProfile(serverScoped) then
         props["$process_person_profile"] = false
     end
 
@@ -161,6 +165,15 @@ function captureWithState(playerState, eventName, provided, opts)
     if S.queue:shouldFlush() then
         scheduleFlush()
     end
+end
+
+local function captureExceptionWithState(playerState, props, opts)
+    local serverScoped = (opts and opts.serverScoped) or playerState.isServer
+    if not skipsPersonProfile(serverScoped) then
+        props["$exception_personURL"] =
+            ExceptionBuilder.personUrl(S.config.host, S.config.projectToken, playerState.distinctId)
+    end
+    captureWithState(playerState, Defaults.EVENTS.EXCEPTION, props, opts)
 end
 
 function resolveSubject(subject): (any, boolean)
@@ -323,9 +336,7 @@ function PostHog:Init(userConfig: Types.Config)
                 return os.clock()
             end,
             captureException = function(props)
-                captureWithState(S.serverState, Defaults.EVENTS.EXCEPTION, props, {
-                    serverScoped = true,
-                })
+                captureExceptionWithState(S.serverState, props, { serverScoped = true })
             end,
         })
         S.errorTracking:start()
@@ -363,9 +374,7 @@ function PostHog:Init(userConfig: Types.Config)
             capture = function(playerState, eventName, props)
                 captureWithState(playerState, eventName, props)
             end,
-            captureException = function(playerState, props)
-                captureWithState(playerState, Defaults.EVENTS.EXCEPTION, props)
-            end,
+            captureException = captureExceptionWithState,
         })
         S.relay:start()
     end
@@ -516,7 +525,7 @@ function PostHog:CaptureException(
             props[key] = value
         end
     end
-    captureWithState(state, Defaults.EVENTS.EXCEPTION, props, { serverScoped = serverScoped })
+    captureExceptionWithState(state, props, { serverScoped = serverScoped })
 end
 
 function PostHog:GetFeatureFlag(subject: Types.Subject?, key: string): Types.FeatureFlag

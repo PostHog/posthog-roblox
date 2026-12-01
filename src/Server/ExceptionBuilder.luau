@@ -89,6 +89,11 @@ function ExceptionBuilder.normalize(exception: any, trace: string?): (string, st
     return tostring(exception), trace, nil
 end
 
+function ExceptionBuilder.personUrl(host: string, projectToken: string, distinctId: string): string
+    local appHost = host:gsub("%.i%.", ".")
+    return `{appHost}/project/{projectToken}/person/{distinctId}`
+end
+
 -- Builds the `$exception` event properties.
 -- opts: {
 --   handled: boolean?,        -- true for manual CaptureException, false for global handler
