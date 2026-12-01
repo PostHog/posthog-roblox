@@ -1,5 +1,11 @@
 # posthog-roblox
 
+## 0.3.1 — 2026-12-01
+
+### Patch changes
+
+- [c5eb9e8](https://github.com/posthog/posthog-roblox/commit/c5eb9e86ce43a8d6708e53e8006dfb1fd04a2fdc) Only clear cached feature flags when a `/flags` response's `quotaLimited` list contains `feature_flags`. The list names every resource whose quota is spent, so a response limited only on `recordings` used to wipe all flags. — Thanks @marandaneto!
+
 ## 0.3.0 — 2026-12-01
 
 ### Minor changes
