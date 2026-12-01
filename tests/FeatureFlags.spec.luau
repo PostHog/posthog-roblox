@@ -15,7 +15,7 @@ local function loadModule(path, scriptNode, environment)
     return luau.load(fs.readFile(path), { environment = env, debugName = path })()
 end
 
-local function server(response, sendEvents)
+local function server(response, sendEvents, fetchFlags)
     local delivered = {}
     local shared = {
         Defaults = require("../src/Shared/Defaults"),
@@ -51,7 +51,7 @@ local function server(response, sendEvents)
         Transport = {
             new = function()
                 return {
-                    fetchFlags = function()
+                    fetchFlags = fetchFlags or function()
                         return { ok = true, body = response }
                     end,
                     sendBatch = function(_, batch)
@@ -251,5 +251,33 @@ h.test("FeatureFlags: public reads return decoded JSON string payloads", functio
     h.expectEqual(sdk:GetFeatureFlagPayload(nil, "greeting"), { text = "Hi there!" })
     sdk:Shutdown()
 end)
+
+for _, case in
+    {
+        { name = "after the newer one", order = { 2, 1 } },
+        { name = "before the newer one", order = { 1, 2 } },
+    }
+do
+    h.test(`FeatureFlags: older reload response arriving {case.name} does not win`, function()
+        local pending = {}
+        local sdk = server(nil, false, function()
+            table.insert(pending, coroutine.running())
+            return coroutine.yield()
+        end)
+        for _ = 1, 2 do
+            coroutine.wrap(function()
+                sdk:ReloadFeatureFlags()
+            end)()
+        end
+        for _, request in case.order do
+            h.expectTrue((coroutine.resume(pending[request], {
+                ok = true,
+                body = { featureFlags = { checkout = `response-{request}` } },
+            })))
+        end
+        h.expectEqual(sdk:GetFeatureFlag(nil, "checkout").value, "response-2")
+        sdk:Shutdown()
+    end)
+end
 
 return true

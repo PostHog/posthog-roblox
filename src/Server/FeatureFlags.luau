@@ -82,6 +82,9 @@ function FeatureFlags:reload(playerState): boolean
     local body = self:_buildBody(playerState)
     local maxAttempts = math.floor(self._config.featureFlagRequestMaxRetries) + 1
 
+    playerState.flagRequestSeq += 1
+    local seq = playerState.flagRequestSeq
+
     local result
     for attempt = 1, maxAttempts do
         result = self._transport:fetchFlags(body)
@@ -99,6 +102,13 @@ function FeatureFlags:reload(playerState): boolean
     end
 
     if result.ok and type(result.body) == "table" then
+        if seq < playerState.flagAppliedSeq then
+            self._logger:debug(
+                `ignored a stale feature flags response for {playerState.distinctId}`
+            )
+            return true
+        end
+        playerState.flagAppliedSeq = seq
         FlagCache.applyResponse(store, result.body, Json.tryDecode)
         playerState.flagsLoaded = true
         -- A new flag generation resets the called-event dedup.

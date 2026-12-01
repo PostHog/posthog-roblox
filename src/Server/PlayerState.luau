@@ -36,6 +36,8 @@ function PlayerState.new(distinctId: string, info: any?): PlayerState
         -- Feature flags (managed by the FeatureFlags module).
         flagStore = nil, -- FlagCache store table
         flagsLoaded = false,
+        flagRequestSeq = 0,
+        flagAppliedSeq = 0,
         personPropertiesForFlags = {},
         groupPropertiesForFlags = {}, -- { [groupType]: { [key]: value } }
         flagCalled = {}, -- dedup set: { ["distinctId:key:value"] = true }
