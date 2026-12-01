@@ -5,6 +5,7 @@
 
 local FlagCache = require(script.Parent.FlagCache)
 local Defaults = require(script.Parent.Parent.Shared.Defaults)
+local Json = require(script.Parent.Parent.Shared.Json)
 local Version = require(script.Parent.Parent.Shared.Version)
 local RetryPolicy = require(script.Parent.Parent.Shared.RetryPolicy)
 
@@ -81,6 +82,9 @@ function FeatureFlags:reload(playerState): boolean
     local body = self:_buildBody(playerState)
     local maxAttempts = math.floor(self._config.featureFlagRequestMaxRetries) + 1
 
+    playerState.flagRequestSeq += 1
+    local seq = playerState.flagRequestSeq
+
     local result
     for attempt = 1, maxAttempts do
         result = self._transport:fetchFlags(body)
@@ -98,7 +102,14 @@ function FeatureFlags:reload(playerState): boolean
     end
 
     if result.ok and type(result.body) == "table" then
-        FlagCache.applyResponse(store, result.body)
+        if seq < playerState.flagAppliedSeq then
+            self._logger:debug(
+                `ignored a stale feature flags response for {playerState.distinctId}`
+            )
+            return true
+        end
+        playerState.flagAppliedSeq = seq
+        FlagCache.applyResponse(store, result.body, Json.tryDecode)
         playerState.flagsLoaded = true
         -- A new flag generation resets the called-event dedup.
         table.clear(playerState.flagCalled)
@@ -122,8 +133,10 @@ end
 -- Builds the public FeatureFlag result table for a key.
 function FeatureFlags:get(playerState, key: string)
     local value = self:getValue(playerState, key)
-    local payload = playerState.flagStore and FlagCache.getPayload(playerState.flagStore, key)
-        or nil
+    local payload = nil
+    if playerState.flagStore then
+        payload = FlagCache.getPayload(playerState.flagStore, key)
+    end
 
     local variant = if type(value) == "string" then value else nil
 

@@ -44,8 +44,18 @@ local function resolveV4Value(flag: any): boolean | string
     return flag.enabled == true
 end
 
+local function decodePayload(payload: any, decode: ((text: string) -> (boolean, any))?): any
+    if decode and type(payload) == "string" then
+        local ok, value = decode(payload)
+        if ok then
+            return value
+        end
+    end
+    return payload
+end
+
 -- Applies a decoded /flags response to the store (in place).
-function FlagCache.applyResponse(store, response)
+function FlagCache.applyResponse(store, response, decode: ((text: string) -> (boolean, any))?)
     if type(response) ~= "table" then
         return
     end
@@ -83,23 +93,24 @@ function FlagCache.applyResponse(store, response)
         end
     end
 
+    local flatPayloads = if type(response.featureFlagPayloads) == "table"
+        then response.featureFlagPayloads
+        else {}
+
     -- v3 format, excluding mirrors of known failed detailed records.
     if type(response.featureFlags) == "table" then
         for key, value in response.featureFlags do
             if not failedKeys[key] then
                 store.values[key] = value
-                if store.failed[key] then
-                    store.failed[key] = nil
-                    store.details[key] = nil
-                end
+                store.payloads[key] = nil
+                store.details[key] = nil
+                store.failed[key] = nil
             end
         end
     end
-    if type(response.featureFlagPayloads) == "table" then
-        for key, payload in response.featureFlagPayloads do
-            if not failedKeys[key] then
-                store.payloads[key] = payload
-            end
+    for key, payload in flatPayloads do
+        if not failedKeys[key] then
+            store.payloads[key] = decodePayload(payload, decode)
         end
     end
 
@@ -107,6 +118,8 @@ function FlagCache.applyResponse(store, response)
     if type(response.flags) == "table" then
         for key, flag in response.flags do
             if type(flag) == "table" then
+                local metadata = if type(flag.metadata) == "table" then flag.metadata else nil
+
                 if flag.failed == true then
                     if store.values[key] ~= nil then
                         continue
@@ -114,26 +127,23 @@ function FlagCache.applyResponse(store, response)
                     store.failed[key] = true
                     store.payloads[key] = nil
                 else
-                    if store.failed[key] then
-                        store.details[key] = nil
-                    end
                     store.failed[key] = nil
                     store.values[key] = resolveV4Value(flag)
+                    if metadata and metadata.payload ~= nil then
+                        store.payloads[key] = decodePayload(metadata.payload, decode)
+                    elseif flatPayloads[key] == nil then
+                        store.payloads[key] = nil
+                    end
                 end
 
-                local metadata = flag.metadata
-                if type(metadata) == "table" then
-                    if flag.failed ~= true and metadata.payload ~= nil then
-                        store.payloads[key] = metadata.payload
-                    end
-
-                    local reason = flag.reason
-                    store.details[key] = {
+                local reason = flag.reason
+                store.details[key] = if metadata
+                    then {
                         id = metadata.id,
                         version = metadata.version,
                         reason = type(reason) == "table" and reason.description or nil,
                     }
-                end
+                    else nil
             end
         end
     end

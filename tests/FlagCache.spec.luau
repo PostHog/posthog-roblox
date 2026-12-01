@@ -1,5 +1,6 @@
 --!nonstrict
 local h = require("./helper")
+local serde = require("@lune/serde")
 local FlagCache = require("../src/Server/FlagCache")
 
 h.test("FlagCache: v3 boolean, variant, and payload", function()
@@ -149,6 +150,40 @@ for _, case in
             expected = { kept = { value = false }, other = otherFromV4Seed },
         },
         {
+            name = "response with errors drops the payload and details of a v4 flag updated in v4",
+            seed = v4Seed,
+            response = { flags = { other = { enabled = false } }, errorsWhileComputingFlags = true },
+            expected = { kept = { value = true }, other = { value = false } },
+        },
+        {
+            name = "response with errors drops the payload and details of a v4 flag updated in v3",
+            seed = v4Seed,
+            response = { featureFlags = { other = false }, errorsWhileComputingFlags = true },
+            expected = { kept = { value = true }, other = { value = false } },
+        },
+        {
+            name = "response with errors drops the payload of a v3 flag updated in v4",
+            seed = v3Seed,
+            response = { flags = { other = { enabled = false } }, errorsWhileComputingFlags = true },
+            expected = { kept = { value = true }, other = { value = false } },
+        },
+        {
+            name = "response with errors drops the payload of a v3 flag updated in v3",
+            seed = v3Seed,
+            response = { featureFlags = { other = false }, errorsWhileComputingFlags = true },
+            expected = { kept = { value = true }, other = { value = false } },
+        },
+        {
+            name = "response with errors keeps a v3 payload sent with a v4 flag",
+            seed = v3Seed,
+            response = {
+                flags = { other = { enabled = true } },
+                featureFlagPayloads = { other = { n = 2 } },
+                errorsWhileComputingFlags = true,
+            },
+            expected = { kept = { value = true }, other = { value = true, payload = { n = 2 } } },
+        },
+        {
             name = "response without a flags table keeps every flag",
             seed = v4Seed,
             response = { requestId = "req-4" },
@@ -258,5 +293,39 @@ h.test("FlagCache: recovery and quota clear per-flag failure diagnostics", funct
     FlagCache.applyResponse(store, { quotaLimited = { "feature_flags" } })
     h.expectNil(store.failed.checkout)
 end)
+
+local function decodeJson(text: string): (boolean, any)
+    return pcall(serde.decode, "json", text)
+end
+
+for _, case in
+    {
+        { name = "an object string", payload = '{"text":"hi"}', expected = { text = "hi" } },
+        { name = "an array string", payload = "[1,2]", expected = { 1, 2 } },
+        { name = "a number string", payload = "42", expected = 42 },
+        { name = "a quoted string", payload = '"hi"', expected = "hi" },
+        { name = "a boolean string", payload = "false", expected = false },
+        { name = "a null string", payload = "null", expected = nil },
+        { name = "a string that is not JSON", payload = "plain text", expected = "plain text" },
+        {
+            name = "an already decoded table",
+            payload = { text = "hi" },
+            expected = { text = "hi" },
+        },
+    }
+do
+    for format, response in
+        {
+            v3 = { featureFlags = { f = true }, featureFlagPayloads = { f = case.payload } },
+            v4 = { flags = { f = { enabled = true, metadata = { payload = case.payload } } } },
+        }
+    do
+        h.test(`FlagCache: {format} payload given as {case.name}`, function()
+            local store = FlagCache.empty()
+            FlagCache.applyResponse(store, response, decodeJson)
+            h.expectEqual(FlagCache.getPayload(store, "f"), case.expected)
+        end)
+    end
+end
 
 return true
