@@ -94,9 +94,17 @@ function ExceptionBuilder.normalize(exception: any, trace: string?): (string, st
     return tostring(exception), trace, nil
 end
 
+local function encodePathSegment(text: string): string
+    return (
+        text:gsub("[^%w%-%._~]", function(char)
+            return string.format("%%%02X", string.byte(char))
+        end)
+    )
+end
+
 function ExceptionBuilder.personUrl(host: string, projectToken: string, distinctId: string): string
     local appHost = host:gsub("%.i%.", ".")
-    return `{appHost}/project/{projectToken}/person/{distinctId}`
+    return `{appHost}/project/{projectToken}/person/{encodePathSegment(distinctId)}`
 end
 
 -- Builds the `$exception` event properties.
