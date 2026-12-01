@@ -14,7 +14,7 @@
 -- response with `errorsWhileComputingFlags` is merged instead. Failed detailed
 -- records never supply values or payloads, including via flat mirrors.
 -- A response with no flags table keeps the cached flags. A
--- non-empty `quotaLimited` array wipes all cached flags.
+-- `quotaLimited` array that contains "feature_flags" wipes all cached flags.
 
 local FlagCache = {}
 
@@ -30,8 +30,18 @@ function FlagCache.empty()
     }
 end
 
-local function isNonEmptyArray(value: any): boolean
-    return type(value) == "table" and #value > 0
+-- `quotaLimited` lists every resource whose quota is spent, such as "recordings".
+-- Only "feature_flags" means the response carries no flag evaluations.
+local function limitsFeatureFlags(quotaLimited: any): boolean
+    if type(quotaLimited) ~= "table" then
+        return false
+    end
+    for _, resource in ipairs(quotaLimited) do
+        if resource == "feature_flags" then
+            return true
+        end
+    end
+    return false
 end
 
 -- Resolves the value a v4 flag entry represents: a non-empty variant string, else
@@ -65,7 +75,7 @@ function FlagCache.applyResponse(store, response, decode: ((text: string) -> (bo
     store.errorsWhileComputingFlags = response.errorsWhileComputingFlags == true
 
     -- Quota limited: clear everything, keep request metadata.
-    if isNonEmptyArray(response.quotaLimited) then
+    if limitsFeatureFlags(response.quotaLimited) then
         table.clear(store.values)
         table.clear(store.payloads)
         table.clear(store.details)
