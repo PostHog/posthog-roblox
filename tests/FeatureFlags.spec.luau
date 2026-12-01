@@ -2,6 +2,7 @@
 local h = require("./helper")
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
+local serde = require("@lune/serde")
 
 -- Load the actual Roblox-bound modules with service/module references supplied by
 -- the fixture; no production source is rewritten. HTTP and lifecycle are mocked.
@@ -18,6 +19,11 @@ local function server(response, sendEvents)
     local delivered = {}
     local shared = {
         Defaults = require("../src/Shared/Defaults"),
+        Json = {
+            tryDecode = function(text)
+                return pcall(serde.decode, "json", text)
+            end,
+        },
         Logger = require("../src/Shared/Logger"),
         Uuid = require("../src/Shared/Uuid"),
         RetryPolicy = require("../src/Shared/RetryPolicy"),
@@ -228,6 +234,22 @@ h.test("FeatureFlags: retained successful pair has no unused remote failure diag
         h.expectEqual(events[1].properties["$feature_flag_error"], "errors_while_computing_flags")
         sdk:Shutdown()
     end
+end)
+
+h.test("FeatureFlags: public reads return decoded JSON string payloads", function()
+    local sdk = server({
+        flags = {
+            greeting = {
+                enabled = true,
+                variant = "friendly",
+                metadata = { payload = '{"text":"Hi there!"}' },
+            },
+        },
+    }, false)
+    sdk:ReloadFeatureFlags()
+    h.expectEqual(sdk:GetFeatureFlag(nil, "greeting").payload, { text = "Hi there!" })
+    h.expectEqual(sdk:GetFeatureFlagPayload(nil, "greeting"), { text = "Hi there!" })
+    sdk:Shutdown()
 end)
 
 return true

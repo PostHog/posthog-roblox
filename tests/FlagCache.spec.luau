@@ -1,5 +1,6 @@
 --!nonstrict
 local h = require("./helper")
+local serde = require("@lune/serde")
 local FlagCache = require("../src/Server/FlagCache")
 
 h.test("FlagCache: v3 boolean, variant, and payload", function()
@@ -292,5 +293,39 @@ h.test("FlagCache: recovery and quota clear per-flag failure diagnostics", funct
     FlagCache.applyResponse(store, { quotaLimited = { "feature_flags" } })
     h.expectNil(store.failed.checkout)
 end)
+
+local function decodeJson(text: string): (boolean, any)
+    return pcall(serde.decode, "json", text)
+end
+
+for _, case in
+    {
+        { name = "an object string", payload = '{"text":"hi"}', expected = { text = "hi" } },
+        { name = "an array string", payload = "[1,2]", expected = { 1, 2 } },
+        { name = "a number string", payload = "42", expected = 42 },
+        { name = "a quoted string", payload = '"hi"', expected = "hi" },
+        { name = "a boolean string", payload = "false", expected = false },
+        { name = "a null string", payload = "null", expected = nil },
+        { name = "a string that is not JSON", payload = "plain text", expected = "plain text" },
+        {
+            name = "an already decoded table",
+            payload = { text = "hi" },
+            expected = { text = "hi" },
+        },
+    }
+do
+    for format, response in
+        {
+            v3 = { featureFlags = { f = true }, featureFlagPayloads = { f = case.payload } },
+            v4 = { flags = { f = { enabled = true, metadata = { payload = case.payload } } } },
+        }
+    do
+        h.test(`FlagCache: {format} payload given as {case.name}`, function()
+            local store = FlagCache.empty()
+            FlagCache.applyResponse(store, response, decodeJson)
+            h.expectEqual(FlagCache.getPayload(store, "f"), case.expected)
+        end)
+    end
+end
 
 return true

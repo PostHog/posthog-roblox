@@ -5,6 +5,7 @@
 
 local FlagCache = require(script.Parent.FlagCache)
 local Defaults = require(script.Parent.Parent.Shared.Defaults)
+local Json = require(script.Parent.Parent.Shared.Json)
 local Version = require(script.Parent.Parent.Shared.Version)
 local RetryPolicy = require(script.Parent.Parent.Shared.RetryPolicy)
 
@@ -98,7 +99,7 @@ function FeatureFlags:reload(playerState): boolean
     end
 
     if result.ok and type(result.body) == "table" then
-        FlagCache.applyResponse(store, result.body)
+        FlagCache.applyResponse(store, result.body, Json.tryDecode)
         playerState.flagsLoaded = true
         -- A new flag generation resets the called-event dedup.
         table.clear(playerState.flagCalled)
