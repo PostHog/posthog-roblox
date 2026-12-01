@@ -171,4 +171,68 @@ do
     end)
 end
 
+local function recordingServer()
+    local bodies = {}
+    local sdk = server(nil, false, function(_, body)
+        table.insert(bodies, body)
+        return { ok = true, body = { flags = {} } }
+    end)
+    return sdk, bodies
+end
+
+h.test("FeatureFlags: ResetPersonPropertiesForFlags clears overrides and reloads", function()
+    local sdk, bodies = recordingServer()
+    sdk:SetPersonPropertiesForFlags(nil, { plan = "pro" })
+    sdk:ResetPersonPropertiesForFlags(nil)
+    h.expectEqual(#bodies, 2)
+    h.expectEqual(bodies[1].person_properties.plan, "pro")
+    h.expectNil(bodies[2].person_properties.plan)
+    sdk:Shutdown()
+end)
+
+for _, case in
+    {
+        {
+            name = "one group type",
+            groupType = "company",
+            expected = { guild = { rank = 1 } },
+        },
+        { name = "every group type", groupType = nil, expected = nil },
+    }
+do
+    h.test(`FeatureFlags: ResetGroupPropertiesForFlags clears {case.name} and reloads`, function()
+        local sdk, bodies = recordingServer()
+        sdk:SetGroupPropertiesForFlags(nil, "company", { tier = "gold" }, false)
+        sdk:SetGroupPropertiesForFlags(nil, "guild", { rank = 1 }, false)
+        sdk:ResetGroupPropertiesForFlags(nil, case.groupType)
+        h.expectEqual(#bodies, 1)
+        h.expectEqual(bodies[1].group_properties, case.expected)
+        sdk:Shutdown()
+    end)
+end
+
+for _, case in
+    {
+        {
+            name = "ResetPersonPropertiesForFlags",
+            reset = function(sdk)
+                sdk:ResetPersonPropertiesForFlags(nil, false)
+            end,
+        },
+        {
+            name = "ResetGroupPropertiesForFlags",
+            reset = function(sdk)
+                sdk:ResetGroupPropertiesForFlags(nil, nil, false)
+            end,
+        },
+    }
+do
+    h.test(`FeatureFlags: {case.name} skips the reload when asked`, function()
+        local sdk, bodies = recordingServer()
+        case.reset(sdk)
+        h.expectEqual(#bodies, 0)
+        sdk:Shutdown()
+    end)
+end
+
 return true

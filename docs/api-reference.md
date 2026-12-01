@@ -107,6 +107,15 @@ Sets person properties used for flag targeting. Reloads unless `reload` is `fals
 
 Sets group properties used for flag targeting. Reloads unless `reload` is `false`.
 
+#### `PostHog:ResetPersonPropertiesForFlags(subject, reload?)`
+
+Clears the person properties set for flag targeting. Reloads unless `reload` is `false`.
+
+#### `PostHog:ResetGroupPropertiesForFlags(subject, groupType?, reload?)`
+
+Clears the group properties set for flag targeting, for one group type or for all of them when
+`groupType` is `nil`. Reloads unless `reload` is `false`.
+
 See [Feature flags](feature-flags.md).
 
 ### Sessions

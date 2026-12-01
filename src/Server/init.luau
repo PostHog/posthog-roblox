@@ -599,6 +599,36 @@ function PostHog:SetGroupPropertiesForFlags(
     end
 end
 
+function PostHog:ResetPersonPropertiesForFlags(subject: Types.Subject?, reload: boolean?)
+    if not ensureStarted() then
+        return
+    end
+    local state = resolveSubject(subject)
+    S.featureFlags:resetPersonProperties(state)
+    if reload ~= false then
+        task.spawn(function()
+            S.featureFlags:reload(state)
+        end)
+    end
+end
+
+function PostHog:ResetGroupPropertiesForFlags(
+    subject: Types.Subject?,
+    groupType: string?,
+    reload: boolean?
+)
+    if not ensureStarted() then
+        return
+    end
+    local state = resolveSubject(subject)
+    S.featureFlags:resetGroupProperties(state, groupType)
+    if reload ~= false then
+        task.spawn(function()
+            S.featureFlags:reload(state)
+        end)
+    end
+end
+
 -- Returns a TeleportData fragment a game merges in before teleporting so the
 -- player's session continues at the destination place.
 function PostHog:GetSessionTeleportData(player: Player): { [string]: any }

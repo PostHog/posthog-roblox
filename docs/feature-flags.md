@@ -104,6 +104,15 @@ PostHog:SetGroupPropertiesForFlags(player, "guild", { tier = "gold" }, false)
 PostHog:ReloadFeatureFlags(player) -- one reload for both
 ```
 
+To stop sending them, reset the properties. Both methods also reload flags unless you pass `false`
+as the last argument:
+
+```lua
+PostHog:ResetPersonPropertiesForFlags(player)
+PostHog:ResetGroupPropertiesForFlags(player, "guild") -- one group type
+PostHog:ResetGroupPropertiesForFlags(player)          -- every group type
+```
+
 Properties set through [`Identify`](identify-and-groups.md) and [`Group`](identify-and-groups.md)
 are also used for targeting, so you often do not need these methods at all.
 
