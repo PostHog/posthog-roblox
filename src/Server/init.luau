@@ -43,6 +43,7 @@ local PostHog = {}
 -- Private singleton state.
 local S = {
     started = false,
+    startedAt = 0,
     config = nil,
     logger = nil,
     uuid = nil,
@@ -148,6 +149,10 @@ function captureWithState(playerState, eventName, provided, opts)
         return
     end
 
+    if playerState.session then
+        playerState.session = Session.current(playerState.session, S.uuid, os.time())
+    end
+
     local event = BeforeSend.run(S.config.beforeSend, {
         uuid = S.uuid:generate(),
         event = eventName,
@@ -231,10 +236,9 @@ local function onBindToClose()
 
     -- A final server-lifecycle event so dashboards can track server uptime and churn.
     if S.started and S.config.captureLifecycleEvents and S.serverState then
-        local startTime = S.serverState.session and S.serverState.session.startTime or os.time()
         captureWithState(S.serverState, Defaults.EVENTS.SERVER_SHUTDOWN, {
             player_count = #Players:GetPlayers(),
-            uptime_seconds = math.max(0, os.time() - startTime),
+            uptime_seconds = math.max(0, os.time() - S.startedAt),
         }, { serverScoped = true })
     end
 
@@ -327,6 +331,7 @@ function PostHog:Init(userConfig: Types.Config)
     })
 
     S.started = true
+    S.startedAt = os.time()
 
     if config.captureErrors then
         S.errorTracking = ErrorTracking.new({

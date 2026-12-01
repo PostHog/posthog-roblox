@@ -4,12 +4,14 @@
 -- A session models a single play session: it starts when a player joins and is
 -- carried across teleports within the same game so a multi-place experience reads
 -- as one session. The session id is a UUID v7; the start time is Unix seconds.
+-- A session is replaced once it is more than 24 hours old.
 --
 -- Teleport continuation works by stashing the session under a reserved key in the
 -- destination's TeleportData. The SDK reads it on join; games opt in by merging
 -- `PostHog:GetSessionTeleportData(player)` into their TeleportData before teleporting.
 
 local TELEPORT_KEY = "__posthog"
+local MAX_SESSION_SECONDS = 24 * 60 * 60
 
 local Session = {}
 
@@ -24,6 +26,17 @@ function Session.create(uuid: { generate: (any) -> string }, nowSeconds: number)
         id = uuid:generate(),
         startTime = nowSeconds,
     }
+end
+
+function Session.current(
+    session: Session,
+    uuid: { generate: (any) -> string },
+    nowSeconds: number
+): Session
+    if nowSeconds - session.startTime > MAX_SESSION_SECONDS then
+        return Session.create(uuid, nowSeconds)
+    end
+    return session
 end
 
 -- Restores a session from a player's TeleportData table, or nil if absent/invalid.

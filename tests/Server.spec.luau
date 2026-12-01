@@ -57,4 +57,48 @@ do
     end)
 end
 
+local DAY = 24 * 60 * 60
+
+for _, case in
+    {
+        { name = "keeps the session at 24 hours", elapsed = DAY, rotates = false },
+        { name = "starts a new session after 24 hours", elapsed = DAY + 1, rotates = true },
+    }
+do
+    h.test(`Server: capture {case.name}`, function()
+        local now = 1700000000
+        local sdk, delivered = Fixture.server({
+            now = function()
+                return now
+            end,
+        })
+        sdk:Capture(nil, "first")
+        now += case.elapsed
+        sdk:Capture(nil, "second")
+        sdk:Flush()
+        local first = delivered[1].properties["$session_id"]
+        local second = delivered[2].properties["$session_id"]
+        h.expect(type(first) == "string", "events carry a session id")
+        h.expectEqual(first ~= second, case.rotates)
+        sdk:Shutdown()
+    end)
+end
+
+h.test("Server: server_shutdown uptime counts from Init across session rotations", function()
+    local now = 1700000000
+    local sdk, delivered, close = Fixture.server({
+        now = function()
+            return now
+        end,
+        config = { captureLifecycleEvents = true },
+    })
+    now += 3 * DAY
+    sdk:Capture(nil, "rotates the session")
+    close()
+    local shutdown = delivered[#delivered]
+    h.expectEqual(shutdown.event, "server_shutdown")
+    h.expectEqual(shutdown.properties.uptime_seconds, 3 * DAY)
+    sdk:Shutdown()
+end)
+
 return true

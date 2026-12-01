@@ -74,7 +74,9 @@ function Fixture.server(opts)
         ErrorTracking = {},
         RelayServer = {},
     }
+    local close
     local environment = {
+        os = { time = opts.now or os.time, clock = os.clock },
         task = {
             spawn = function(fn)
                 coroutine.wrap(fn)()
@@ -88,14 +90,25 @@ function Fixture.server(opts)
         loadModule("src/Server/FeatureFlags.luau", { Parent = modules }, environment)
     modules.PlayerRegistry = loadModule("src/Server/PlayerRegistry.luau", { Parent = modules })
     environment.game = {
+        PrivateServerId = "",
+        PrivateServerOwnerId = 0,
         GetService = function()
             return {
+                MaxPlayers = 10,
                 IsServer = function()
                     return true
                 end,
+                IsStudio = function()
+                    return true
+                end,
+                GetPlayers = function()
+                    return {}
+                end,
             }
         end,
-        BindToClose = function() end,
+        BindToClose = function(_, callback)
+            close = callback
+        end,
     }
     environment.Random = {
         new = function()
@@ -129,7 +142,7 @@ function Fixture.server(opts)
     end
     local sdk = loadModule("src/Server/init.luau", modules, environment)
     sdk:Init(config)
-    return sdk, delivered
+    return sdk, delivered, close
 end
 
 return Fixture
