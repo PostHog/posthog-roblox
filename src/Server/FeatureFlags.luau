@@ -49,7 +49,7 @@ function FeatureFlags:_buildBody(playerState)
         personProps = {
             ["$lib"] = Version.LibraryName,
             ["$lib_version"] = Version.SdkVersion,
-            ["$os"] = playerState.os or "Roblox",
+            ["$os_name"] = playerState.os or "Roblox",
         }
         if playerState.platform then
             personProps["$device_type"] = playerState.platform

@@ -69,7 +69,7 @@ batch more aggressively on a busy server.
 | ------------------------------------- | --------- | ------- | ----------- |
 | `preloadFeatureFlags`                 | `boolean` | `true`  | Fetch a player's flags when they join. |
 | `sendFeatureFlagEvents`               | `boolean` | `true`  | Emit `$feature_flag_called` when a flag is read. |
-| `sendDefaultPersonPropertiesForFlags` | `boolean` | `true`  | Include `$lib`, `$os`, and device in flag requests. |
+| `sendDefaultPersonPropertiesForFlags` | `boolean` | `true`  | Include `$lib`, `$os_name`, and device in flag requests. |
 | `featureFlagRequestMaxRetries`        | `number`  | `1`     | Retries for a flag request after a network error, 502 or 504. `0` disables retries. |
 | `onFeatureFlagsLoaded`                | `(distinctId: string, loaded: boolean) -> ()` | `nil` | Runs each time a subject's flag request finishes. |
 

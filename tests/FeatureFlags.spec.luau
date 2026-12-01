@@ -1,6 +1,7 @@
 --!nonstrict
 local h = require("./helper")
 local Fixture = require("./serverFixture")
+local Version = require("../src/Shared/Version")
 
 local function server(response, sendEvents, fetchFlags)
     return Fixture.server({
@@ -275,6 +276,17 @@ h.test("FeatureFlags: a throwing onFeatureFlagsLoaded does not fail the reload",
     })
     h.expectTrue(sdk:ReloadFeatureFlags("user-1"))
     h.expectTrue(sdk:IsFeatureEnabled("user-1", "checkout"))
+    sdk:Shutdown()
+end)
+
+h.test("FeatureFlags: flag requests send the default person properties", function()
+    local sdk, bodies = recordingServer()
+    sdk:ReloadFeatureFlags("user-1")
+    h.expectEqual(bodies[1].person_properties, {
+        ["$lib"] = Version.LibraryName,
+        ["$lib_version"] = Version.SdkVersion,
+        ["$os_name"] = "Roblox",
+    })
     sdk:Shutdown()
 end)
 
