@@ -114,13 +114,26 @@ function FeatureFlags:reload(playerState): boolean
         -- A new flag generation resets the called-event dedup.
         table.clear(playerState.flagCalled)
         self._logger:debug(`feature flags loaded for {playerState.distinctId}`)
+        self:_notifyLoaded(playerState, true)
         return true
     end
 
     self._logger:warn(
         `feature flags fetch failed for {playerState.distinctId} (status {result.statusCode})`
     )
+    self:_notifyLoaded(playerState, false)
     return false
+end
+
+function FeatureFlags:_notifyLoaded(playerState, loaded: boolean)
+    local callback = self._config.onFeatureFlagsLoaded
+    if not callback then
+        return
+    end
+    local ok, err = pcall(callback, playerState.distinctId, loaded)
+    if not ok then
+        self._logger:error(`onFeatureFlagsLoaded threw: {tostring(err)}`)
+    end
 end
 
 function FeatureFlags:getValue(playerState, key: string): (boolean | string)?

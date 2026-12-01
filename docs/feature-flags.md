@@ -132,6 +132,8 @@ events.
   `Identify`. Read them any time after the player has joined.
 - With preloading off, `IsFeatureEnabled` and `GetFeatureFlag` return the default until you call
   `ReloadFeatureFlags`.
+- To react when a subject's flags arrive, set
+  [`onFeatureFlagsLoaded`](configuration.md#feature-flags). It runs after every flag request.
 - The flag request includes default library and device properties unless you set
   `sendDefaultPersonPropertiesForFlags = false`.
 - If your PostHog project is over its flag quota, the response clears all flags for that request
@@ -141,5 +143,5 @@ events.
 
 - [Identifying users and groups](identify-and-groups.md): properties used for targeting.
 - [Configuration](configuration.md): `preloadFeatureFlags`, `sendFeatureFlagEvents`,
-  `sendDefaultPersonPropertiesForFlags`.
+  `sendDefaultPersonPropertiesForFlags`, `onFeatureFlagsLoaded`.
 - [API reference](api-reference.md): full flag method signatures.

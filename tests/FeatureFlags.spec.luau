@@ -235,4 +235,47 @@ do
     end)
 end
 
+for _, case in
+    {
+        {
+            name = "a successful reload",
+            result = { ok = true, body = { flags = {} } },
+            loaded = true,
+        },
+        { name = "a failed reload", result = { ok = false, statusCode = 400 }, loaded = false },
+    }
+do
+    h.test(`FeatureFlags: onFeatureFlagsLoaded runs after {case.name}`, function()
+        local calls = {}
+        local sdk = Fixture.server({
+            fetchFlags = function()
+                return case.result
+            end,
+            config = {
+                onFeatureFlagsLoaded = function(distinctId, loaded)
+                    table.insert(calls, { distinctId = distinctId, loaded = loaded })
+                end,
+            },
+        })
+        h.expectEqual(sdk:ReloadFeatureFlags("user-1"), case.loaded)
+        h.expectEqual(calls, { { distinctId = "user-1", loaded = case.loaded } })
+        sdk:Shutdown()
+    end)
+end
+
+h.test("FeatureFlags: a throwing onFeatureFlagsLoaded does not fail the reload", function()
+    local sdk = Fixture.server({
+        response = { flags = { checkout = { enabled = true } } },
+        config = {
+            sendFeatureFlagEvents = false,
+            onFeatureFlagsLoaded = function()
+                error("boom")
+            end,
+        },
+    })
+    h.expectTrue(sdk:ReloadFeatureFlags("user-1"))
+    h.expectTrue(sdk:IsFeatureEnabled("user-1", "checkout"))
+    sdk:Shutdown()
+end)
+
 return true

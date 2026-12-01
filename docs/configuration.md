@@ -17,6 +17,7 @@ PostHog:Init({
     sendFeatureFlagEvents = true,
     sendDefaultPersonPropertiesForFlags = true,
     featureFlagRequestMaxRetries = 1,
+    onFeatureFlagsLoaded = nil,
 
     captureLifecycleEvents = true,
     captureErrors = true,
@@ -70,6 +71,23 @@ batch more aggressively on a busy server.
 | `sendFeatureFlagEvents`               | `boolean` | `true`  | Emit `$feature_flag_called` when a flag is read. |
 | `sendDefaultPersonPropertiesForFlags` | `boolean` | `true`  | Include `$lib`, `$os`, and device in flag requests. |
 | `featureFlagRequestMaxRetries`        | `number`  | `1`     | Retries for a flag request after a network error, 502 or 504. `0` disables retries. |
+| `onFeatureFlagsLoaded`                | `(distinctId: string, loaded: boolean) -> ()` | `nil` | Runs each time a subject's flag request finishes. |
+
+`onFeatureFlagsLoaded` receives the subject's distinct id (a player's `UserId` as a string) and
+whether the request succeeded. When `loaded` is `false` the subject keeps its cached flags. If the
+callback errors, the SDK logs the error and carries on.
+
+```lua
+PostHog:Init({
+    projectToken = "phc_YOUR_PROJECT_TOKEN",
+    onFeatureFlagsLoaded = function(distinctId, loaded)
+        local player = Players:GetPlayerByUserId(tonumber(distinctId))
+        if player and loaded then
+            applyFlags(player)
+        end
+    end,
+})
+```
 
 See [Feature flags](feature-flags.md).
 

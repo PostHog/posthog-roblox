@@ -122,17 +122,19 @@ h.test("Defaults: rejects out-of-range numeric options", function()
     end
 end)
 
-h.test("Defaults: keeps a beforeSend function", function()
-    local hook = function(event)
-        return event
-    end
-    h.expect(Defaults.resolve({ projectToken = "phc_x", beforeSend = hook }).beforeSend == hook)
-end)
+for _, option in { "beforeSend", "onFeatureFlagsLoaded" } do
+    h.test(`Defaults: keeps a {option} function`, function()
+        local callback = function() end
+        h.expect(
+            Defaults.resolve({ projectToken = "phc_x", [option] = callback })[option] == callback
+        )
+    end)
 
-h.test("Defaults: rejects a non-function beforeSend", function()
-    h.expectFalse(pcall(function()
-        return Defaults.resolve({ projectToken = "phc_x", beforeSend = "nope" })
-    end))
-end)
+    h.test(`Defaults: rejects a non-function {option}`, function()
+        h.expectFalse(pcall(function()
+            return Defaults.resolve({ projectToken = "phc_x", [option] = "nope" })
+        end))
+    end)
+end
 
 return true
