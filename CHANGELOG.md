@@ -1,5 +1,25 @@
 # posthog-roblox
 
+## 0.3.0 — 2026-12-01
+
+### Minor changes
+
+- [15088b2](https://github.com/posthog/posthog-roblox/commit/15088b2e1399b870de6cc921965f387fc2cfb3cd) Add an `onFeatureFlagsLoaded` config callback that runs each time a subject's feature flag request finishes. — Thanks @charlesvien!
+- [15088b2](https://github.com/posthog/posthog-roblox/commit/15088b2e1399b870de6cc921965f387fc2cfb3cd) Add `IsOptedOut` to read a subject's opt-out state. — Thanks @charlesvien!
+- [15088b2](https://github.com/posthog/posthog-roblox/commit/15088b2e1399b870de6cc921965f387fc2cfb3cd) Add `ResetPersonPropertiesForFlags` and `ResetGroupPropertiesForFlags` to clear the properties sent with feature flag requests. — Thanks @charlesvien!
+
+### Patch changes
+
+- [15088b2](https://github.com/posthog/posthog-roblox/commit/15088b2e1399b870de6cc921965f387fc2cfb3cd) `OptOut` now also drops the subject's events that are still queued. — Thanks @charlesvien!
+- [15088b2](https://github.com/posthog/posthog-roblox/commit/15088b2e1399b870de6cc921965f387fc2cfb3cd) Add `$exception_personURL` to `$exception` events that have a person profile. — Thanks @charlesvien!
+- [15088b2](https://github.com/posthog/posthog-roblox/commit/15088b2e1399b870de6cc921965f387fc2cfb3cd) Start a new session once the current one is more than 24 hours old, for players and for the server. — Thanks @charlesvien!
+- [5d6ecb1](https://github.com/posthog/posthog-roblox/commit/5d6ecb177eeab9de38a8c434a7619b4fb7dd7e7a) Drop a feature flag's previous payload and details when a response with `errorsWhileComputingFlags` updates the flag without them. — Thanks @charlesvien!
+- [15088b2](https://github.com/posthog/posthog-roblox/commit/15088b2e1399b870de6cc921965f387fc2cfb3cd) Cap `$exception` stack traces at 50 frames. — Thanks @charlesvien!
+- [15088b2](https://github.com/posthog/posthog-roblox/commit/15088b2e1399b870de6cc921965f387fc2cfb3cd) Send the OS as `$os_name` in feature flag requests, matching the other PostHog SDKs. It was sent as `$os`. — Thanks @charlesvien!
+- [15088b2](https://github.com/posthog/posthog-roblox/commit/15088b2e1399b870de6cc921965f387fc2cfb3cd) Drop `NaN` and infinite event property values instead of sending them as strings. — Thanks @charlesvien!
+- [5d6ecb1](https://github.com/posthog/posthog-roblox/commit/5d6ecb177eeab9de38a8c434a7619b4fb7dd7e7a) Ignore a feature flag response that arrives after a newer reload for the same subject has already been applied. — Thanks @charlesvien!
+- [5d6ecb1](https://github.com/posthog/posthog-roblox/commit/5d6ecb177eeab9de38a8c434a7619b4fb7dd7e7a) Decode feature flag payloads that arrive as JSON strings, so `GetFeatureFlag(...).payload` and `GetFeatureFlagPayload` return the decoded value. — Thanks @charlesvien!
+
 ## 0.2.2 — 2026-11-13
 
 ### Patch changes
