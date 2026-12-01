@@ -118,4 +118,30 @@ do
     end)
 end
 
+for _, case in
+    {
+        { lines = 49, expected = 49 },
+        { lines = 50, expected = 50 },
+        { lines = 51, expected = 50 },
+        { lines = 120, expected = 50 },
+    }
+do
+    h.test(
+        `ExceptionBuilder: a {case.lines} line traceback keeps {case.expected} frames`,
+        function()
+            local lines = {}
+            for lineNumber = 1, case.lines do
+                table.insert(lines, `ServerScriptService.Main:{lineNumber}`)
+            end
+            local frames = ExceptionBuilder.parseTraceback(table.concat(lines, "\n"))
+            h.expectEqual(#frames, case.expected)
+            h.expectEqual(
+                frames[#frames].lineno,
+                case.expected,
+                "the first frames are the ones kept"
+            )
+        end
+    )
+end
+
 return true

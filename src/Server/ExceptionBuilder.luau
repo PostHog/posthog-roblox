@@ -5,6 +5,8 @@
 -- the PostHog Unity SDK's "log string" parsing path rather than its typed-exception
 -- path. No Roblox dependency, so it is unit-testable in isolation.
 
+local MAX_STACK_FRAMES = 50
+
 local ExceptionBuilder = {}
 
 local function trim(text: string): string
@@ -60,6 +62,9 @@ function ExceptionBuilder.parseTraceback(trace: string?): { any }
     end
 
     for line in trace:gmatch("[^\r\n]+") do
+        if #frames >= MAX_STACK_FRAMES then
+            break
+        end
         local frame = parseLine(line)
         if frame then
             table.insert(frames, frame)

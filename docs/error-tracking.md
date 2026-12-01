@@ -65,8 +65,8 @@ PostHog:CaptureException(player, {
 
 ## What an `$exception` event looks like
 
-The SDK parses the Roblox traceback into stack frames and builds the standard PostHog exception
-shape:
+The SDK parses the Roblox traceback into stack frames (the first 50) and builds the standard PostHog
+exception shape:
 
 ```lua
 {
