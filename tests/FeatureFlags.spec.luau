@@ -236,21 +236,29 @@ h.test("FeatureFlags: retained successful pair has no unused remote failure diag
     end
 end)
 
-h.test("FeatureFlags: public reads return decoded JSON string payloads", function()
-    local sdk = server({
-        flags = {
-            greeting = {
-                enabled = true,
-                variant = "friendly",
-                metadata = { payload = '{"text":"Hi there!"}' },
+for _, case in
+    {
+        { name = "an object", payload = '{"text":"Hi there!"}', expected = { text = "Hi there!" } },
+        { name = "false", payload = "false", expected = false },
+        { name = "zero", payload = "0", expected = 0 },
+    }
+do
+    h.test(`FeatureFlags: public reads return a decoded {case.name} payload`, function()
+        local sdk = server({
+            flags = {
+                greeting = {
+                    enabled = true,
+                    variant = "friendly",
+                    metadata = { payload = case.payload },
+                },
             },
-        },
-    }, false)
-    sdk:ReloadFeatureFlags()
-    h.expectEqual(sdk:GetFeatureFlag(nil, "greeting").payload, { text = "Hi there!" })
-    h.expectEqual(sdk:GetFeatureFlagPayload(nil, "greeting"), { text = "Hi there!" })
-    sdk:Shutdown()
-end)
+        }, false)
+        sdk:ReloadFeatureFlags()
+        h.expectEqual(sdk:GetFeatureFlag(nil, "greeting").payload, case.expected)
+        h.expectEqual(sdk:GetFeatureFlagPayload(nil, "greeting"), case.expected)
+        sdk:Shutdown()
+    end)
+end
 
 for _, case in
     {

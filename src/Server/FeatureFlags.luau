@@ -133,8 +133,10 @@ end
 -- Builds the public FeatureFlag result table for a key.
 function FeatureFlags:get(playerState, key: string)
     local value = self:getValue(playerState, key)
-    local payload = playerState.flagStore and FlagCache.getPayload(playerState.flagStore, key)
-        or nil
+    local payload = nil
+    if playerState.flagStore then
+        payload = FlagCache.getPayload(playerState.flagStore, key)
+    end
 
     local variant = if type(value) == "string" then value else nil
 
