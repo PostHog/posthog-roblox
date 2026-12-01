@@ -131,6 +131,10 @@ at the destination. See [Sessions](sessions.md).
 
 Stops or resumes capturing for a subject.
 
+#### `PostHog:IsOptedOut(subject) -> boolean`
+
+Returns whether the subject is opted out.
+
 ## Client API
 
 The client API takes no subject; the server attributes relayed events to the firing player.

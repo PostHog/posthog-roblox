@@ -658,6 +658,14 @@ function PostHog:OptIn(subject: Types.Subject?)
     state.optedOut = false
 end
 
+function PostHog:IsOptedOut(subject: Types.Subject?): boolean
+    if not ensureStarted() then
+        return true
+    end
+    local state = resolveSubject(subject)
+    return state.optedOut
+end
+
 function PostHog:Flush()
     if not ensureStarted() then
         return

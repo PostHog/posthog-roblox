@@ -137,6 +137,8 @@ PostHog:OptOut(player)  -- events for this player are dropped
 PostHog:OptIn(player)   -- resume capturing
 ```
 
+`IsOptedOut(player)` returns the current state.
+
 ## When events are sent
 
 Events are queued in memory and flushed to PostHog:
