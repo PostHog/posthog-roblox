@@ -5,7 +5,7 @@
 -- datatypes, functions, cyclic tables, NaN/inf). A single bad value would otherwise
 -- jam the whole event queue, so every event's properties are run through here first:
 --   - strings / booleans / finite numbers pass through
---   - NaN and infinities become strings
+--   - NaN and infinities are dropped
 --   - Roblox datatypes (userdata) are stringified
 --   - functions and threads are dropped
 --   - tables are cleaned recursively, with cycle and depth guards
@@ -26,7 +26,7 @@ local function clean(value: any, depth: number, seen: { [any]: boolean }): any
     if valueType == "number" then
         -- NaN (value ~= value) and infinities are not valid JSON.
         if value ~= value or value == math.huge or value == -math.huge then
-            return tostring(value)
+            return nil
         end
         return value
     end
