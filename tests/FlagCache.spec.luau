@@ -62,14 +62,23 @@ h.test("FlagCache: v4 enabled boolean without a variant", function()
     h.expectEqual(FlagCache.getValue(store, "b"), true)
 end)
 
-h.test("FlagCache: non-empty quotaLimited clears all flags", function()
+h.test("FlagCache: a feature_flags quota limit clears all flags", function()
     local store = FlagCache.empty()
     FlagCache.applyResponse(store, { featureFlags = { a = true } })
     h.expectEqual(FlagCache.getValue(store, "a"), true)
 
-    FlagCache.applyResponse(store, { quotaLimited = { "a" }, requestId = "req-3" })
+    FlagCache.applyResponse(
+        store,
+        { quotaLimited = { "recordings", "feature_flags" }, requestId = "req-3" }
+    )
     h.expectNil(FlagCache.getValue(store, "a"), "flags cleared on quota limit")
     h.expectEqual(store.requestId, "req-3", "request metadata still updated")
+end)
+
+h.test("FlagCache: a quota limit on other resources keeps flags", function()
+    local store = FlagCache.empty()
+    FlagCache.applyResponse(store, { featureFlags = { a = true }, quotaLimited = { "recordings" } })
+    h.expectEqual(FlagCache.getValue(store, "a"), true)
 end)
 
 local v4Seed = {
