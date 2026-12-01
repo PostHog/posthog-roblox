@@ -106,6 +106,7 @@ function FeatureFlags:reload(playerState): boolean
             self._logger:debug(
                 `ignored a stale feature flags response for {playerState.distinctId}`
             )
+            self:_notifyLoaded(playerState, true)
             return true
         end
         playerState.flagAppliedSeq = seq

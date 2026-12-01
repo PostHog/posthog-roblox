@@ -264,6 +264,50 @@ do
     end)
 end
 
+for _, case in
+    {
+        { name = "in order", order = { 1, 2 } },
+        { name = "out of order", order = { 2, 1 } },
+    }
+do
+    h.test(
+        `FeatureFlags: onFeatureFlagsLoaded runs for every reload finishing {case.name}`,
+        function()
+            local pending = {}
+            local calls = {}
+            local sdk = Fixture.server({
+                fetchFlags = function()
+                    table.insert(pending, coroutine.running())
+                    return coroutine.yield()
+                end,
+                config = {
+                    sendFeatureFlagEvents = false,
+                    onFeatureFlagsLoaded = function(distinctId, loaded)
+                        table.insert(calls, { distinctId = distinctId, loaded = loaded })
+                    end,
+                },
+            })
+            for _ = 1, 2 do
+                coroutine.wrap(function()
+                    sdk:ReloadFeatureFlags("user-1")
+                end)()
+            end
+            for _, request in case.order do
+                h.expectTrue((coroutine.resume(pending[request], {
+                    ok = true,
+                    body = { featureFlags = { checkout = `response-{request}` } },
+                })))
+            end
+            h.expectEqual(calls, {
+                { distinctId = "user-1", loaded = true },
+                { distinctId = "user-1", loaded = true },
+            })
+            h.expectEqual(sdk:GetFeatureFlag("user-1", "checkout").value, "response-2")
+            sdk:Shutdown()
+        end
+    )
+end
+
 h.test("FeatureFlags: a throwing onFeatureFlagsLoaded does not fail the reload", function()
     local sdk = Fixture.server({
         response = { flags = { checkout = { enabled = true } } },
