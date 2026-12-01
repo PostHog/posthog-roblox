@@ -41,6 +41,16 @@ function EventQueue:clear()
     table.clear(self._events)
 end
 
+function EventQueue:removeDistinctId(distinctId: string)
+    local kept = {}
+    for _, event in self._events do
+        if event.distinct_id ~= distinctId then
+            table.insert(kept, event)
+        end
+    end
+    self._events = kept
+end
+
 function EventQueue:enqueue(event)
     if #self._events >= self._config.maxQueueSize then
         -- Drop the oldest event to bound memory.

@@ -20,4 +20,15 @@ do
     end)
 end
 
+h.test("Server: OptOut drops the subject's queued events", function()
+    local sdk, delivered = Fixture.server()
+    sdk:Capture("user-1", "before opt out")
+    sdk:Capture("user-2", "kept")
+    sdk:OptOut("user-1")
+    sdk:Flush()
+    h.expectEqual(#delivered, 1)
+    h.expectEqual(delivered[1].distinct_id, "user-2")
+    sdk:Shutdown()
+end)
+
 return true

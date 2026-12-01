@@ -648,6 +648,7 @@ function PostHog:OptOut(subject: Types.Subject?)
     end
     local state = resolveSubject(subject)
     state.optedOut = true
+    S.queue:removeDistinctId(state.distinctId)
 end
 
 function PostHog:OptIn(subject: Types.Subject?)

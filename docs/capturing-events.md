@@ -129,8 +129,8 @@ per-call properties rather than super properties.
 
 ## Opting players out
 
-`OptOut` stops the SDK from capturing anything for a subject until `OptIn` is called. Use it to
-honor an in-game privacy setting.
+`OptOut` stops the SDK from capturing anything for a subject until `OptIn` is called. It also drops
+the subject's events that are still queued. Use it to honor an in-game privacy setting.
 
 ```lua
 PostHog:OptOut(player)  -- events for this player are dropped
