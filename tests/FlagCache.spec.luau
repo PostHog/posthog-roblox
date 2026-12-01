@@ -149,6 +149,40 @@ for _, case in
             expected = { kept = { value = false }, other = otherFromV4Seed },
         },
         {
+            name = "response with errors drops the payload and details of a v4 flag updated in v4",
+            seed = v4Seed,
+            response = { flags = { other = { enabled = false } }, errorsWhileComputingFlags = true },
+            expected = { kept = { value = true }, other = { value = false } },
+        },
+        {
+            name = "response with errors drops the payload and details of a v4 flag updated in v3",
+            seed = v4Seed,
+            response = { featureFlags = { other = false }, errorsWhileComputingFlags = true },
+            expected = { kept = { value = true }, other = { value = false } },
+        },
+        {
+            name = "response with errors drops the payload of a v3 flag updated in v4",
+            seed = v3Seed,
+            response = { flags = { other = { enabled = false } }, errorsWhileComputingFlags = true },
+            expected = { kept = { value = true }, other = { value = false } },
+        },
+        {
+            name = "response with errors drops the payload of a v3 flag updated in v3",
+            seed = v3Seed,
+            response = { featureFlags = { other = false }, errorsWhileComputingFlags = true },
+            expected = { kept = { value = true }, other = { value = false } },
+        },
+        {
+            name = "response with errors keeps a v3 payload sent with a v4 flag",
+            seed = v3Seed,
+            response = {
+                flags = { other = { enabled = true } },
+                featureFlagPayloads = { other = { n = 2 } },
+                errorsWhileComputingFlags = true,
+            },
+            expected = { kept = { value = true }, other = { value = true, payload = { n = 2 } } },
+        },
+        {
             name = "response without a flags table keeps every flag",
             seed = v4Seed,
             response = { requestId = "req-4" },
