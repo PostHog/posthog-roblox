@@ -60,8 +60,6 @@ jobs:
     # Use `always()` to ensure the job runs even if the notify-approval-needed job fails
     if: always() && needs.check-changesets.outputs.has-changesets == 'true'
     environment: "Release" # Requires approval from a maintainer
-    permissions:
-      contents: write
     outputs:
       committed: ${{ steps.commit-version-bump.outputs.commit-hash != '' }}
       new-version: ${{ steps.apply-changesets.outputs.new-version }}
