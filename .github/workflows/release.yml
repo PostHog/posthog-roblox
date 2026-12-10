@@ -81,13 +81,14 @@ jobs:
         with:
           client-id: ${{ secrets.GH_APP_POSTHOG_ROBLOX_RELEASER_APP_ID }}
           private-key: ${{ secrets.GH_APP_POSTHOG_ROBLOX_RELEASER_PRIVATE_KEY }}
+          permission-contents: write
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ steps.releaser.outputs.token }}
+          persist-credentials: false
 
       - name: Configure Git
         run: |
@@ -105,16 +106,16 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/sampo
-          key: sampo-${{ runner.os }}-${{ runner.arch }}
+          key: sampo-0.25.0-${{ runner.os }}-${{ runner.arch }}
 
       - name: Install Sampo CLI
         if: steps.cache-sampo.outputs.cache-hit != 'true'
-        run: cargo install sampo
+        run: cargo install sampo --version 0.25.0 --locked
 
       - name: Apply changesets and update version
         id: apply-changesets
         env:
-          GITHUB_TOKEN: ${{ steps.releaser.outputs.token }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           sampo release
           NEW_VERSION=$(node -p "require('./package.json').version")
@@ -164,11 +165,11 @@ jobs:
       - name: Tag and push
         if: steps.commit-version-bump.outputs.commit-hash != ''
         env:
-          GITHUB_TOKEN: ${{ steps.releaser.outputs.token }}
+          GH_APP_TOKEN: ${{ steps.releaser.outputs.token }}
           NEW_VERSION: ${{ steps.apply-changesets.outputs.new-version }}
         run: |
           git tag -a "v$NEW_VERSION" -m "v$NEW_VERSION"
-          git push origin "v$NEW_VERSION"
+          git push "https://x-access-token:${GH_APP_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "v$NEW_VERSION"
 
       - name: Build model
         if: steps.commit-version-bump.outputs.commit-hash != ''
