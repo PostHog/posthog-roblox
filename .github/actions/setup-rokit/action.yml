@@ -22,6 +22,8 @@ runs:
       shell: bash
       env:
         ROKIT_VERSION: "1.2.0"
+        # SHA-256 of rokit-1.2.0-linux-x86_64.zip from the official v1.2.0 release asset digest
+        # (gh api repos/rojo-rbx/rokit/releases/tags/v1.2.0). Update together with ROKIT_VERSION.
         ROKIT_SHA256: "951a7f3ec3d2a5e021fd1867d32f69f010ee4c2927f644b759578afc59c65fc0"
       run: |
         set -euo pipefail
