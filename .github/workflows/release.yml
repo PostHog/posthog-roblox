@@ -175,8 +175,11 @@ jobs:
         if: steps.commit-version-bump.outputs.commit-hash != ''
         run: rojo build default.project.json --output posthog-roblox.rbxm
 
-      # Requires a WALLY_TOKEN repository secret (a wally.run API token from
-      # `wally login` run locally, or a GitHub token for the registry).
+      # WALLY_TOKEN must be the GitHub OAuth token that `wally login` stores in
+      # ~/.wally/auth.toml. Wally does not support OIDC/trusted publishing, PATs,
+      # GITHUB_TOKEN, or GitHub App tokens: the registry only accepts tokens issued
+      # by its own OAuth app, and checks that the user owns the `posthog` scope.
+      # The current token was created under the marandaneto GitHub user.
       - name: Publish to Wally
         if: steps.commit-version-bump.outputs.commit-hash != ''
         env:

@@ -55,7 +55,7 @@ variables -> Actions):
 
 | Name | Type | Purpose |
 | --- | --- | --- |
-| `WALLY_TOKEN` | secret | wally.run API token (`wally login`, then copy from `~/.wally/auth.toml`). |
+| `WALLY_TOKEN` | secret | wally.run API token (`wally login`, then copy from `~/.wally/auth.toml`). Wally does not support OIDC or PATs. The current token belongs to the `marandaneto` GitHub user. |
 | `GH_APP_POSTHOG_ROBLOX_RELEASER_APP_ID` | secret | GitHub App used to push the version-bump commit and tag to `main`. |
 | `GH_APP_POSTHOG_ROBLOX_RELEASER_PRIVATE_KEY` | secret | Private key for the same GitHub App. |
 | `SLACK_CLIENT_LIBRARIES_BOT_TOKEN` | secret | Slack bot token for approval notifications (shared org secret). |
