@@ -5,6 +5,6 @@
 -- edit the version by hand; add a changeset instead (see RELEASING.md).
 
 return {
-    SdkVersion = "0.3.1",
+    SdkVersion = "0.3.2",
     LibraryName = "posthog-roblox",
 }

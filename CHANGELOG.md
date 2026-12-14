@@ -1,5 +1,11 @@
 # posthog-roblox
 
+## 0.3.2 — 2026-12-14
+
+### Patch changes
+
+- [2109786](https://github.com/posthog/posthog-roblox/commit/21097866511371a0dcb4bfde21d52e315e38a277) Document how the Wally publish token is created. — Thanks @marandaneto!
+
 ## 0.3.1 — 2026-12-01
 
 ### Patch changes
