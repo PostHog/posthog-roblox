@@ -1,0 +1,13 @@
+[
+  {
+    "name": "posthog-roblox",
+    "versionFile": "package.json",
+    "versionPattern": "\"version\": \"([^\"]+)\"",
+    "tagPrefix": "v",
+    "changelog": "CHANGELOG.md",
+    "registryUrl": "https://api.wally.run/v1/package-contents/posthog/posthog-roblox/{version}",
+    "registryHeaders": {
+      "Wally-Version": "0.3.2"
+    }
+  }
+]

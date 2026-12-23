@@ -6,6 +6,11 @@ on:
     paths:
       - '.sampo/changesets/*.md'
   workflow_dispatch:
+    inputs:
+      allow_untagged:
+        description: "Abandon the unfinished release on main and release the pending changesets as a new version"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       has-changesets: ${{ steps.check.outputs.has-changesets }}
+      base-version: ${{ steps.base-version.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,9 +47,73 @@ jobs:
             echo "has-changesets=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # The release job compares this with main to tell whether an earlier attempt already committed the release.
+      - name: Read current version
+        id: base-version
+        run: |
+          version=$(node -p "require('./scripts/release-state.cjs').readVersion('.', require('./scripts/release-state.json')[0])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check for an unfinished release
+        env:
+          ALLOW_UNTAGGED: ${{ inputs.allow_untagged && steps.check.outputs.has-changesets == 'true' && 'true' || '' }}
+        run: node scripts/release-state.cjs check-previous --wait-seconds 60 ${ALLOW_UNTAGGED:+--allow-untagged}
+
+  verify-release:
+    name: Verify release build
+    needs: check-changesets
+    if: needs.check-changesets.outputs.has-changesets == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          components: cargo
+          toolchain: stable
+
+      - name: Cache Sampo CLI
+        id: cache-sampo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/sampo
+          key: sampo-0.25.0-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Sampo CLI
+        if: steps.cache-sampo.outputs.cache-hit != 'true'
+        run: cargo install sampo --version 0.25.0 --locked
+
+      - name: Bump version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/release-state.cjs check-previous --allow-untagged --state "$RUNNER_TEMP/unfinished.json"
+          sampo release
+          node scripts/release-state.cjs check-abandoned --state "$RUNNER_TEMP/unfinished.json"
+          ./scripts/bump-version.sh "$(node -p "require('./package.json').version")"
+
+      - name: Setup Rokit
+        uses: ./.github/actions/setup-rokit
+
+      - name: Run tests + coverage gate
+        run: lune run tests/runTests.luau
+
+      - name: Build model
+        run: rojo build default.project.json --output posthog-roblox.rbxm
+
+      - name: Build Wally package
+        run: wally package --output "$RUNNER_TEMP/posthog-roblox.zip"
+
   notify-approval-needed:
     name: Notify Slack - Approval Needed
-    needs: check-changesets
+    needs: [check-changesets, verify-release]
     if: needs.check-changesets.outputs.has-changesets == 'true'
     uses: PostHog/.github/.github/workflows/notify-approval-needed.yml@5fc4680761e8ac29a61b212756230eba0e276d8c
     with:
@@ -55,13 +125,13 @@ jobs:
 
   version-bump:
     name: Bump version, build, publish, and tag
-    needs: [check-changesets, notify-approval-needed]
+    needs: [check-changesets, verify-release, notify-approval-needed]
     runs-on: ubuntu-latest
     # Use `always()` to ensure the job runs even if the notify-approval-needed job fails
-    if: always() && needs.check-changesets.outputs.has-changesets == 'true'
+    if: always() && needs.verify-release.result == 'success' && needs.check-changesets.outputs.has-changesets == 'true'
     environment: "Release" # Requires approval from a maintainer
     outputs:
-      committed: ${{ steps.commit-version-bump.outputs.commit-hash != '' }}
+      committed: ${{ steps.release-commit.outputs.sha != '' }}
       new-version: ${{ steps.apply-changesets.outputs.new-version }}
     steps:
       - name: Notify Slack - Approved
@@ -95,6 +165,20 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
+      # On a rerun, main may already hold this run's release commit. Publish that commit instead of bumping again.
+      - name: Find release commit from an earlier attempt
+        id: earlier-attempt
+        env:
+          BASE_VERSION: ${{ needs.check-changesets.outputs.base-version }}
+        run: |
+          version=$(node -p "require('./scripts/release-state.cjs').readVersion('.', require('./scripts/release-state.json')[0])")
+          if [ "$version" != "$BASE_VERSION" ]; then
+            commit=$(git log -1 --format=%H -S"\"version\": \"$version\"" -- package.json)
+            echo "Version $version was already committed in $commit"
+            git reset --hard "$commit"
+            echo "release-commit=$commit" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
@@ -116,8 +200,11 @@ jobs:
         id: apply-changesets
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          EARLIER_COMMIT: ${{ steps.earlier-attempt.outputs.release-commit }}
         run: |
-          sampo release
+          if [ -z "$EARLIER_COMMIT" ]; then
+            sampo release
+          fi
           NEW_VERSION=$(node -p "require('./package.json').version")
           echo "new-version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
           echo "New version: $NEW_VERSION"
@@ -155,24 +242,30 @@ jobs:
           GITHUB_TOKEN: ${{ steps.releaser.outputs.token }}
 
       - name: Sync checkout to release commit
-        if: steps.commit-version-bump.outputs.commit-hash != ''
+        id: release-commit
+        if: steps.commit-version-bump.outputs.commit-hash != '' || steps.earlier-attempt.outputs.release-commit != ''
         env:
-          COMMIT_HASH: ${{ steps.commit-version-bump.outputs.commit-hash }}
+          COMMIT_HASH: ${{ steps.commit-version-bump.outputs.commit-hash || steps.earlier-attempt.outputs.release-commit }}
         run: |
           git fetch origin main
           git reset --hard "$COMMIT_HASH"
+          echo "sha=$COMMIT_HASH" >> "$GITHUB_OUTPUT"
 
       - name: Tag and push
-        if: steps.commit-version-bump.outputs.commit-hash != ''
+        if: steps.release-commit.outputs.sha != ''
         env:
           GH_APP_TOKEN: ${{ steps.releaser.outputs.token }}
           NEW_VERSION: ${{ steps.apply-changesets.outputs.new-version }}
         run: |
+          if [ "$(git rev-parse --verify --quiet "refs/tags/v$NEW_VERSION^{commit}")" = "$(git rev-parse HEAD)" ]; then
+            echo "Tag v$NEW_VERSION already exists"
+            exit 0
+          fi
           git tag -a "v$NEW_VERSION" -m "v$NEW_VERSION"
           git push "https://x-access-token:${GH_APP_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "v$NEW_VERSION"
 
       - name: Build model
-        if: steps.commit-version-bump.outputs.commit-hash != ''
+        if: steps.release-commit.outputs.sha != ''
         run: rojo build default.project.json --output posthog-roblox.rbxm
 
       # WALLY_TOKEN must be the GitHub OAuth token that `wally login` stores in
@@ -181,27 +274,40 @@ jobs:
       # by its own OAuth app, and checks that the user owns the `posthog` scope.
       # The current token was created under the marandaneto GitHub user.
       - name: Publish to Wally
-        if: steps.commit-version-bump.outputs.commit-hash != ''
+        if: steps.release-commit.outputs.sha != ''
         env:
           WALLY_TOKEN: ${{ secrets.WALLY_TOKEN }}
+          NEW_VERSION: ${{ steps.apply-changesets.outputs.new-version }}
         run: |
+          published=$(node -e "
+            const { isInRegistry } = require('./scripts/release-state.cjs');
+            const [pkg] = require('./scripts/release-state.json');
+            isInRegistry(pkg, process.env.NEW_VERSION).then(console.log);
+          ")
+          if [ "$published" = "true" ]; then
+            echo "posthog-roblox $NEW_VERSION is already on Wally"
+            exit 0
+          fi
           mkdir -p ~/.wally
           printf '[tokens]\n"https://api.wally.run/" = "%s"\n' "$WALLY_TOKEN" > ~/.wally/auth.toml
           wally publish
 
       - name: Create GitHub Release
-        if: steps.commit-version-bump.outputs.commit-hash != ''
+        if: steps.release-commit.outputs.sha != ''
         env:
           GH_TOKEN: ${{ steps.releaser.outputs.token }}
           NEW_VERSION: ${{ steps.apply-changesets.outputs.new-version }}
         run: |
-          # Extract the latest changelog entry (content between first and second ## header)
-          LAST_CHANGELOG_ENTRY=$(awk -v defText="see CHANGELOG.md" '/^## /{if (flag) exit; flag=1; next} flag; END{if (!flag) print defText}' CHANGELOG.md)
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/v$NEW_VERSION" --silent; then
+            echo "GitHub release v$NEW_VERSION already exists"
+            exit 0
+          fi
+          node scripts/release-state.cjs notes --package posthog-roblox --version "$NEW_VERSION" > "$RUNNER_TEMP/release-notes.md"
           gh release create "v$NEW_VERSION" \
             posthog-roblox.rbxm \
             --target main \
             --title "v$NEW_VERSION" \
-            --notes "$LAST_CHANGELOG_ENTRY"
+            --notes-file "$RUNNER_TEMP/release-notes.md"
 
       - name: Notify Slack - Failed
         continue-on-error: true
