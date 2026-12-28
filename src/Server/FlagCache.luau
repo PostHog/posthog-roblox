@@ -9,8 +9,7 @@
 --     requestId = string?,
 --     evaluatedAt = number? }
 --
--- `record` is the record of a /flags/?v=4 response as read by `readTypedFlag`: it keeps the
--- typed value, the reason code and the rule metadata.
+-- `record` keeps the typed value, reason and metadata of a /flags/?v=4 record.
 --
 -- Resolution: v4 (`flags`) takes priority over v3 (`featureFlags`). An error-free
 -- response replaces all cached flags, so a flag missing from it reads as unset. A
@@ -155,8 +154,7 @@ local function decodePayload(payload: any, decode: ((text: string) -> (boolean, 
     return payload
 end
 
--- Whether a response has a flag without a typed value, as from a server that does not serve
--- /flags/?v=4.
+-- Whether a response comes from a server that does not serve /flags/?v=4.
 function FlagCache.hasOlderRecords(response): boolean
     if type(response.flags) ~= "table" then
         return type(response.featureFlags) == "table" and next(response.featureFlags) ~= nil
@@ -203,8 +201,9 @@ function FlagCache.applyResponse(store, response, decode: ((text: string) -> (bo
     local failedKeys = {}
     if type(response.flags) == "table" then
         for key, flag in response.flags do
-            flags[key] = if isOlderRecord(flag) then flag else readTypedFlag(flag)
-            if flags[key].failed == true then
+            local read = if isOlderRecord(flag) then flag else readTypedFlag(flag)
+            flags[key] = read
+            if read.failed == true then
                 failedKeys[key] = true
             end
         end
