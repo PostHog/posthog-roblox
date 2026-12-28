@@ -6,7 +6,9 @@ local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 local Fixture = require("./serverFixture")
 local Defaults = require("../src/Shared/Defaults")
+local Version = require("../src/Shared/Version")
 local FlagCache = require("../src/Server/FlagCache")
+local PlayerState = require("../src/Server/PlayerState")
 
 -- Copied unchanged from posthog-sdk-test-harness; SOURCE.json names the release.
 local FIXTURES = "tests/fixtures/feature_flag_rules_v2/"
@@ -54,7 +56,28 @@ local function splitPointer(root: any, pointer: string): (any, string)
 end
 
 h.test("FlagsResponseV4: the request asks for version 4", function()
-    h.expectEqual(Defaults.FLAGS_VERSION, 4)
+    local url
+    local json = {
+        encode = function()
+            return "{}"
+        end,
+    }
+    local modules = { Parent = { Parent = { Shared = { Defaults = Defaults, Json = json } } } }
+    local Transport = Fixture.loadModule("src/Server/Transport.luau", modules, {
+        game = {
+            GetService = function()
+                return {
+                    RequestAsync = function(_, request)
+                        url = request.Url
+                        return { Success = true, StatusCode = 200, Body = "" }
+                    end,
+                }
+            end,
+        },
+    })
+    local transport = Transport.new({ host = "https://us.i.posthog.com" })
+    transport:fetchFlags({})
+    h.expectEqual(url, "https://us.i.posthog.com/flags/?v=4")
 end)
 
 h.test("FlagsResponseV4: contract fixtures are unchanged", function()
@@ -86,6 +109,7 @@ for _, scenario in readersFixture().cases do
             h.expectNil(value)
             h.expectNil(FlagCache.getPayload(store, key))
             h.expectTrue(store.failed[key])
+            h.expectNil(FlagCache.getDetails(store, key).record.value)
         elseif expected.error_code == "PARSE_ERROR" then
             h.expectFalse(value)
             h.expectNil(FlagCache.getPayload(store, key))
@@ -132,6 +156,11 @@ do
         local store = apply(`\{"flags":\{"garden":\{"value":{case.value},"metadata":{metadata}}}}`)
         h.expectEqual(FlagCache.getValue(store, "garden"), case.expected)
         h.expectEqual(FlagCache.getPayload(store, "garden"), case.payload)
+        h.expectEqual(
+            FlagCache.getDetails(store, "garden").record.metadata.payload,
+            '{"a":1}',
+            "the stored record is as sent"
+        )
     end)
 end
 
@@ -140,13 +169,16 @@ for _, record in
         '"on"',
         "[]",
         '{"value":[1]}',
+        '{"value":[null,1]}',
         '{"value":true,"key":1}',
         '{"value":true,"failed":"no"}',
         '{"value":true,"reason":"text"}',
         '{"value":true,"reason":{"code":1}}',
         '{"value":true,"reason":{"condition_index":0.5}}',
         '{"value":true,"reason":{"description":false}}',
+        '{"value":true,"reason":[1]}',
         '{"value":true,"metadata":"text"}',
+        '{"value":true,"metadata":[1]}',
         '{"value":true,"metadata":{"id":"1"}}',
         '{"value":true,"metadata":{"version":1.5}}',
         '{"value":true,"metadata":{"config_version":"2"}}',
@@ -211,6 +243,42 @@ do
         h.expectEqual(FlagCache.hasOlderRecords(serde.decode("json", case.json)), case.expected)
     end)
 end
+
+h.test("FlagsResponseV4: older records are logged once per client", function()
+    local FeatureFlags = Fixture.loadModule("src/Server/FeatureFlags.luau", {
+        Parent = {
+            FlagCache = FlagCache,
+            Parent = {
+                Shared = {
+                    Defaults = Defaults,
+                    Json = { tryDecode = tryDecode },
+                    Version = Version,
+                    RetryPolicy = require("../src/Shared/RetryPolicy"),
+                },
+            },
+        },
+    })
+    local logged = 0
+    local flags = FeatureFlags.new({
+        config = Defaults.resolve({ projectToken = "phc_test" }),
+        transport = {
+            fetchFlags = function()
+                return { ok = true, body = { flags = { garden = { enabled = true } } } }
+            end,
+        },
+        logger = {
+            debug = function(_, message)
+                if string.find(message, "v=4", 1, true) then
+                    logged += 1
+                end
+            end,
+        },
+    })
+    local player = PlayerState.new("player")
+    flags:reload(player)
+    flags:reload(player)
+    h.expectEqual(logged, 1)
+end)
 
 h.test("FlagsResponseV4: typed and older records send the same event", function()
     local captured = {}

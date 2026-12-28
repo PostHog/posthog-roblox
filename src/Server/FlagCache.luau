@@ -63,6 +63,11 @@ local METADATA_FIELDS = {
     experiment_id = "integer",
 }
 
+-- An empty array can't be told apart from an empty object after decoding.
+local function isArray(value: any): boolean
+    return type(value) == "table" and type(next(value)) == "number"
+end
+
 local function hasTypes(object: any, fields: { [string]: string }): boolean
     for name, expected in fields do
         local value = object[name]
@@ -73,7 +78,7 @@ local function hasTypes(object: any, fields: { [string]: string }): boolean
             if type(value) ~= "number" or value % 1 ~= 0 then
                 return false
             end
-        elseif type(value) ~= expected then
+        elseif type(value) ~= expected or isArray(value) then
             return false
         end
     end
@@ -93,8 +98,7 @@ local function isReadable(flag: any): boolean
         return false
     end
     local value = flag.value
-    -- An array is not a value. An empty one can't be told apart from an empty object.
-    if type(value) == "table" and value[1] ~= nil then
+    if isArray(value) then
         return false
     end
     if type(value) == "number" and (value ~= value or math.abs(value) == math.huge) then
