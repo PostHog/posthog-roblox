@@ -26,7 +26,7 @@ Defaults.CLIENT_RATE_LIMIT_PER_SECOND = 20
 Defaults.MAX_CLIENT_PROPERTY_COUNT = 100
 
 -- Wire / protocol constants.
-Defaults.FLAGS_VERSION = 2
+Defaults.FLAGS_VERSION = 4
 Defaults.REMOTE_NAME = "PostHogRelay"
 Defaults.REQUEST_TIMEOUT_SECONDS = 10
 -- BindToClose grants ~30s; leave headroom for the final batches.

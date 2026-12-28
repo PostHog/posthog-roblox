@@ -110,6 +110,10 @@ function FeatureFlags:reload(playerState): boolean
             return true
         end
         playerState.flagAppliedSeq = seq
+        if not self._loggedOlderRecords and FlagCache.hasOlderRecords(result.body) then
+            self._loggedOlderRecords = true
+            self._logger:debug("the server does not serve /flags?v=4, reading older flag records")
+        end
         FlagCache.applyResponse(store, result.body, Json.tryDecode)
         playerState.flagsLoaded = true
         -- A new flag generation resets the called-event dedup.
