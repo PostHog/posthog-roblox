@@ -5,9 +5,12 @@
 -- A "store" is a plain table:
 --   { values = { [key]: boolean|string },   -- resolved flag value
 --     payloads = { [key]: any },             -- decoded JSON payload
---     details = { [key]: { id, version, reason } }, -- v4 metadata (for $feature_flag_called)
+--     details = { [key]: { id, version, reason, record } }, -- metadata (for $feature_flag_called)
 --     requestId = string?,
 --     evaluatedAt = number? }
+--
+-- `record` is the record of a /flags/?v=4 response as read by `readTypedFlag`: it keeps the
+-- typed value, the reason code and the rule metadata.
 --
 -- Resolution: v4 (`flags`) takes priority over v3 (`featureFlags`). An error-free
 -- response replaces all cached flags, so a flag missing from it reads as unset. A
@@ -44,6 +47,90 @@ local function limitsFeatureFlags(quotaLimited: any): boolean
     return false
 end
 
+-- The fields of a typed record, with their JSON types. "integer" is a whole number.
+local RECORD_FIELDS = { key = "string", failed = "boolean", reason = "table", metadata = "table" }
+local REASON_FIELDS = { code = "string", condition_index = "integer", description = "string" }
+local METADATA_FIELDS = {
+    id = "integer",
+    version = "integer",
+    config_version = "integer",
+    description = "string",
+    has_experiment = "boolean",
+    rule_type = "string",
+    rule_id = "string",
+    variant_key = "string",
+    forced_variant = "boolean",
+    experiment_id = "integer",
+}
+
+local function hasTypes(object: any, fields: { [string]: string }): boolean
+    for name, expected in fields do
+        local value = object[name]
+        if value == nil then
+            continue
+        end
+        if expected == "integer" then
+            if type(value) ~= "number" or value % 1 ~= 0 then
+                return false
+            end
+        elseif type(value) ~= expected then
+            return false
+        end
+    end
+    return true
+end
+
+-- Whether a record comes from a server that does not serve /flags/?v=4. A decoded null is absent
+-- in Luau, so a record without `value`, `enabled` and `variant` is a typed one with a null value.
+local function isOlderRecord(flag: any): boolean
+    return type(flag) == "table"
+        and flag.value == nil
+        and (flag.enabled ~= nil or flag.variant ~= nil)
+end
+
+local function isReadable(flag: any): boolean
+    if type(flag) ~= "table" or not hasTypes(flag, RECORD_FIELDS) then
+        return false
+    end
+    local value = flag.value
+    -- An array is not a value. An empty one can't be told apart from an empty object.
+    if type(value) == "table" and value[1] ~= nil then
+        return false
+    end
+    if type(value) == "number" and (value ~= value or math.abs(value) == math.huge) then
+        return false
+    end
+    return hasTypes(flag.reason or {}, REASON_FIELDS)
+        and hasTypes(flag.metadata or {}, METADATA_FIELDS)
+end
+
+-- Reads a typed record, which carries one `value` (boolean, string, number, object or null)
+-- instead of `enabled` and `variant`. The rest of this module reads those, so they are derived
+-- from the value. A record with a known field of the wrong JSON type can't be read and becomes
+-- a disabled flag, so that it doesn't affect the other flags.
+local function readTypedFlag(flag: any): any
+    if not isReadable(flag) then
+        return { enabled = false }
+    end
+    local value = flag.value
+    local metadata = flag.metadata
+    if flag.failed then
+        value = nil
+    elseif type(value) == "number" or type(value) == "table" then
+        -- The value is its own payload, and one sent beside it is ignored.
+        metadata = table.clone(metadata or {})
+        metadata.payload = value
+    end
+    return {
+        enabled = value ~= nil and value ~= false,
+        variant = if type(value) == "string" then value else nil,
+        failed = flag.failed,
+        reason = flag.reason,
+        metadata = metadata,
+        record = { value = value, reason = flag.reason, metadata = flag.metadata },
+    }
+end
+
 -- Resolves the value a v4 flag entry represents: a non-empty variant string, else
 -- the boolean enabled state.
 local function resolveV4Value(flag: any): boolean | string
@@ -62,6 +149,20 @@ local function decodePayload(payload: any, decode: ((text: string) -> (boolean, 
         end
     end
     return payload
+end
+
+-- Whether a response has a flag without a typed value, as from a server that does not serve
+-- /flags/?v=4.
+function FlagCache.hasOlderRecords(response): boolean
+    if type(response.flags) ~= "table" then
+        return type(response.featureFlags) == "table" and next(response.featureFlags) ~= nil
+    end
+    for _, flag in response.flags do
+        if isOlderRecord(flag) then
+            return true
+        end
+    end
+    return false
 end
 
 -- Applies a decoded /flags response to the store (in place).
@@ -94,10 +195,12 @@ function FlagCache.applyResponse(store, response, decode: ((text: string) -> (bo
         table.clear(store.failed)
     end
 
+    local flags = {}
     local failedKeys = {}
     if type(response.flags) == "table" then
         for key, flag in response.flags do
-            if type(flag) == "table" and flag.failed == true then
+            flags[key] = if isOlderRecord(flag) then flag else readTypedFlag(flag)
+            if flags[key].failed == true then
                 failedKeys[key] = true
             end
         end
@@ -125,37 +228,34 @@ function FlagCache.applyResponse(store, response, decode: ((text: string) -> (bo
     end
 
     -- v4 format overrides v3 for matching keys.
-    if type(response.flags) == "table" then
-        for key, flag in response.flags do
-            if type(flag) == "table" then
-                local metadata = if type(flag.metadata) == "table" then flag.metadata else nil
+    for key, flag in flags do
+        local metadata = if type(flag.metadata) == "table" then flag.metadata else nil
 
-                if flag.failed == true then
-                    if store.values[key] ~= nil then
-                        continue
-                    end
-                    store.failed[key] = true
-                    store.payloads[key] = nil
-                else
-                    store.failed[key] = nil
-                    store.values[key] = resolveV4Value(flag)
-                    if metadata and metadata.payload ~= nil then
-                        store.payloads[key] = decodePayload(metadata.payload, decode)
-                    elseif flatPayloads[key] == nil then
-                        store.payloads[key] = nil
-                    end
-                end
-
-                local reason = flag.reason
-                store.details[key] = if metadata
-                    then {
-                        id = metadata.id,
-                        version = metadata.version,
-                        reason = type(reason) == "table" and reason.description or nil,
-                    }
-                    else nil
+        if flag.failed == true then
+            if store.values[key] ~= nil then
+                continue
+            end
+            store.failed[key] = true
+            store.payloads[key] = nil
+        else
+            store.failed[key] = nil
+            store.values[key] = resolveV4Value(flag)
+            if metadata and metadata.payload ~= nil then
+                store.payloads[key] = decodePayload(metadata.payload, decode)
+            elseif flatPayloads[key] == nil then
+                store.payloads[key] = nil
             end
         end
+
+        local reason = flag.reason
+        store.details[key] = if metadata
+            then {
+                id = metadata.id,
+                version = metadata.version,
+                reason = type(reason) == "table" and reason.description or nil,
+                record = flag.record,
+            }
+            else nil
     end
 end
 
