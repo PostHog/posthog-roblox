@@ -34,9 +34,12 @@ If you have the [sampo CLI](https://github.com/PostHog/sampo) installed (`cargo 
 When a PR containing a changeset is merged to `main`, the release workflow
 ([`.github/workflows/release.yml`](.github/workflows/release.yml)):
 
-1. Detects pending changesets in `.sampo/changesets/`.
-2. Sends a Slack notification to `#approvals-client-libraries` requesting approval.
-3. On approval (via the `Release` GitHub environment):
+1. Detects pending changesets in `.sampo/changesets/` and checks that the version on `main` was
+   released (see [Unfinished releases](#unfinished-releases)).
+2. Applies the version bump in a separate checkout, runs the test + coverage gate, and builds the
+   model and the Wally package without publishing them.
+3. Sends a Slack notification to `#approvals-client-libraries` requesting approval.
+4. On approval (via the `Release` GitHub environment):
    - Runs `sampo release`: bumps `package.json`, updates `CHANGELOG.md` and removes the consumed
      changesets.
    - Syncs the version to `wally.toml` and `src/Shared/Version.luau` via `scripts/bump-version.sh`.
@@ -98,6 +101,32 @@ Or download a specific `posthog-roblox.rbxm` from the
 [releases page](https://github.com/PostHog/posthog-roblox/releases).
 
 ## Troubleshooting
+
+### Unfinished releases
+
+The version bump and the `vX.Y.Z` tag are pushed before the package is published to Wally. If a
+later step fails, `main` holds a version that was never released, and every new release run stops at
+"Check for an unfinished release". The check needs both the tag and the version on Wally. It doesn't
+look for the GitHub release.
+
+1. Open the Release run that failed and use **Re-run failed jobs**, not **Re-run all jobs**. After
+   approval, it publishes the commit that is already on `main` and skips the tag, Wally version or
+   GitHub release if it already exists. **Re-run all jobs** never publishes that commit.
+2. When that release is finished, re-run the blocked run.
+
+If the run can't be re-run, for example because it is too old or the fix needs a code change, check
+whether the version is on [Wally](https://wally.run/package/posthog/posthog-roblox):
+
+- **On Wally:** push the `vX.Y.Z` tag for the release commit if it is missing, then create the GitHub
+  release by hand with `posthog-roblox.rbxm` built from that commit.
+  `node scripts/release-state.cjs notes --package posthog-roblox --version X.Y.Z` prints the notes.
+- **Not on Wally:** delete the `vX.Y.Z` tag if it exists, then merge a PR that fixes the cause and
+  reverts the release commit. The revert restores the changesets, so the merge starts a new release
+  of the same version.
+
+As a last resort, abandon the version. Delete its `vX.Y.Z` tag if it exists and merge a PR with a new
+changeset, then run the Release workflow manually on `main` with `allow_untagged` enabled. The
+abandoned version stays in `CHANGELOG.md`, and its notes are included in the next GitHub release.
 
 ### Release workflow didn't trigger
 
